@@ -486,7 +486,7 @@ public partial class MainWindow : Window
             );
         }
 
-        
+
         startInfo.ArgumentList.Add(
             "--config");
 
