@@ -111,100 +111,77 @@ public partial class SettingsWindow : Window
 
     public bool SettingsSaved { get; private set; }
 
-    public SettingsWindow(
-        string configPath)
+    public SettingsWindow(string configPath)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(
-            configPath);
-
-        _configPath =
-            Path.GetFullPath(
-                configPath);
-
-        _configValidationService =
-            new ConfigValidationService(
-                _configFileService);
-
+        ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
+        _configPath = Path.GetFullPath(configPath);
+        _configValidationService = new ConfigValidationService(_configFileService);
         InitializeComponent();
-
-        Loaded +=
-            SettingsWindow_Loaded;
+        Loaded += SettingsWindow_Loaded;
     }
 
-    private void SettingsWindow_Loaded(
-        object sender,
-        RoutedEventArgs e)
+    private void SettingsWindow_Loaded(object sender, RoutedEventArgs e)
     {
-        LoadSettings();
+        TryLoadSettings();
     }
 
-    private void ReloadButton_Click(
-        object sender,
-        RoutedEventArgs e)
+    private void ReloadButton_Click(object sender, RoutedEventArgs e)
     {
-        LoadSettings();
+        if (!TryLoadSettings())
+        {
+            return;
+        }
 
-        MessageText.Text =
-            "設定を再読み込みしました。";
+        MessageText.Text = "設定を再読み込みしました。";
     }
 
-    private void SaveButton_Click(
-        object sender,
-        RoutedEventArgs e)
+    private bool TryLoadSettings()
     {
+        try
+        {
+            LoadSettings();
+            SaveButton.IsEnabled = true;
+            return true;
+        }
+        catch (Exception exception)
+        {
+            SaveButton.IsEnabled = false;
+            MessageText.Text = "設定を読み込めませんでした。";
+            MessageBox.Show(
+                this,
+                exception.Message,
+                "設定読み込みエラー",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+
+            return false;
+        }
+    }
+
+    private void SaveButton_Click(object sender, RoutedEventArgs e)
+    {
+        string? temporaryPath = null;
+
         try
         {
             ValidateInputValues();
 
-            var originalLines =
-                File.ReadAllLines(
-                    _configPath,
-                    Encoding.UTF8);
+            var originalLines = File.ReadAllLines(_configPath, Encoding.UTF8);
+            var updatedLines = UpdateLines(originalLines);
+            temporaryPath = $"{_configPath}.tmp";
+            File.WriteAllLines(temporaryPath, updatedLines, new UTF8Encoding(false));
 
-            var updatedLines =
-                UpdateLines(
-                    originalLines);
-
-            var backupPath =
-                _configBackupService.CreateBackup(
-                    _configPath,
-                    ApplicationPaths.ConfigBackupDirectory);
-
-            var temporaryPath =
-                _configPath +
-                ".tmp";
-
-            File.WriteAllLines(
-                temporaryPath,
-                updatedLines,
-                new UTF8Encoding(false));
-
-            var validationResult =
-                _configValidationService.ValidateFile(temporaryPath);
-
+            var validationResult = _configValidationService.ValidateFile(temporaryPath);
             if (!validationResult.IsValid)
             {
-                throw new InvalidDataException(
-                    string.Join(
-                        Environment.NewLine,
-                        validationResult.Errors));
+                throw new InvalidDataException(string.Join(Environment.NewLine, validationResult.Errors));
             }
 
-            File.Copy(
-                temporaryPath,
-                _configPath,
-                overwrite: true);
+            var backupPath = _configBackupService.CreateBackup(_configPath, ApplicationPaths.ConfigBackupDirectory);
+            File.Copy(temporaryPath, _configPath, overwrite: true);
+            SettingsSaved = true;
 
-            File.Delete(
-                temporaryPath);
-
-            SettingsSaved =
-                true;
-
-            MessageText.Text =
-                "設定を保存しました。バックアップ: " +
-                Path.GetFileName(
-                    backupPath);
+            MessageText.Text = $"設定を保存しました。バックアップ: {Path.GetFileName(backupPath)}";
 
             MessageBox.Show(
                 this,
@@ -220,8 +197,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception exception)
         {
-            MessageText.Text =
-                "設定の保存に失敗しました。";
+            MessageText.Text = "設定の保存に失敗しました。";
 
             MessageBox.Show(
                 this,
@@ -230,11 +206,36 @@ public partial class SettingsWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
         }
+        finally
+        {
+            DeleteTemporaryFile(temporaryPath);
+        }
     }
 
-    private void CloseButton_Click(
-        object sender,
-        RoutedEventArgs e)
+    private static void DeleteTemporaryFile(string? temporaryPath)
+    {
+        if (string.IsNullOrWhiteSpace(temporaryPath) || !File.Exists(temporaryPath))
+        {
+            return;
+        }
+
+        try
+        {
+            File.Delete(temporaryPath);
+        }
+        catch (IOException)
+        {
+            // 一時ファイルの削除失敗で、
+            // 元の保存結果を上書きしないようにします。
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // 一時ファイルの削除失敗で、
+            // 元の保存結果を上書きしないようにします。
+        }
+    }
+
+    private void CloseButton_Click(object sender, RoutedEventArgs e)
     {
         Close();
     }
@@ -568,16 +569,30 @@ public partial class SettingsWindow : Window
 
     private void ValidateInputValues()
     {
-        var targetMonth =
-            GetStringValue(
-                "system.target_month");
+        var targetMonth = GetStringValue("system.target_month");
 
-        if (!Regex.IsMatch(
+        var acceptedTargetMonthFormats =
+            new[]
+            {
+                "yyyy-MM",
+                "yyyy-M",
+                "yyyy/MM",
+                "yyyy/M",
+            };
+
+        var isAuto = string.Equals(targetMonth, "auto", StringComparison.OrdinalIgnoreCase);
+
+        var isValidMonth =
+            DateTime.TryParseExact(
                 targetMonth,
-                @"^\d{4}[/-]\d{1,2}$"))
+                acceptedTargetMonthFormats,
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,
+                out _);
+
+        if (!isAuto && !isValidMonth)
         {
-            throw new InvalidDataException(
-                "対象年月は2026/11の形式で入力してください。");
+            throw new InvalidDataException("対象年月はYYYY/MM、YYYY-MM、またはautoの形式で入力してください。");
         }
 
         foreach (var urlKey in new[]
@@ -588,43 +603,26 @@ public partial class SettingsWindow : Window
                      "rocketchat.url",
                  })
         {
-            var value =
-                GetStringValue(
-                    urlKey);
+            var value = GetStringValue(urlKey);
 
-            if (!Uri.TryCreate(
-                    value,
-                    UriKind.Absolute,
-                    out var uri) ||
-                (uri.Scheme != Uri.UriSchemeHttp &&
-                 uri.Scheme != Uri.UriSchemeHttps))
+            if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
             {
-                throw new InvalidDataException(
-                    GetDisplayName(urlKey) +
-                    "のURL形式が不正です。");
+                throw new InvalidDataException(GetDisplayName(urlKey) + "のURL形式が不正です。");
             }
         }
 
-        foreach (var requiredKey in
-                 _editors.Keys)
+        foreach (var requiredKey in _editors.Keys)
         {
-            if (BooleanKeys.Contains(
-                    requiredKey) ||
-                string.Equals(
-                    requiredKey,
-                    DryRunKey,
-                    StringComparison.Ordinal))
+            if (BooleanKeys.Contains(requiredKey) ||
+                string.Equals(requiredKey, DryRunKey, StringComparison.Ordinal))
             {
                 continue;
             }
 
-            if (string.IsNullOrWhiteSpace(
-                    GetStringValue(
-                        requiredKey)))
+            if (string.IsNullOrWhiteSpace(GetStringValue(requiredKey)))
             {
-                throw new InvalidDataException(
-                    GetDisplayName(requiredKey) +
-                    "が空です。");
+                throw new InvalidDataException(GetDisplayName(requiredKey) + "が空です。");
             }
         }
     }

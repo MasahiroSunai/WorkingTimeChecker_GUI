@@ -1,4 +1,4 @@
-<Window Icon="Assets/WorkingTimeChecker.ico"
+<Window
     x:Class="WorkingTimeChecker.Gui.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -10,6 +10,7 @@
     Background="#F3F6F9"
     FontFamily="Yu Gothic UI"
     FontSize="14"
+    Icon="pack://application:,,,/Assets/WorkingTimeChecker.ico"
     WindowStartupLocation="CenterScreen">
     <Window.Resources>
         <Style TargetType="Button">
@@ -76,11 +77,10 @@
                     Text="対象年月" />
 
                 <TextBlock
-                    x:Name="TargetMonthText"
                     Grid.Column="1"
                     Margin="12,0,28,0"
                     VerticalAlignment="Center"
-                    Text="-" />
+                    Text="{Binding TargetMonth}" />
 
                 <TextBlock
                     Grid.Column="2"
@@ -89,18 +89,57 @@
                     Text="実行モード" />
 
                 <Border
-                    x:Name="DryRunBadge"
                     Grid.Column="3"
                     Margin="12,0,28,0"
                     Padding="12,5"
                     HorizontalAlignment="Left"
-                    Background="#FFF3CD"
                     CornerRadius="12">
+
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="#FFF3CD" />
+
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ExecutionModeText}" Value="テスト実行">
+                                    <Setter Property="Background" Value="#FFF3CD" />
+                                </DataTrigger>
+
+                                <DataTrigger Binding="{Binding ExecutionModeText}" Value="本番実行">
+                                    <Setter Property="Background" Value="#D9EDE0" />
+                                </DataTrigger>
+
+                                <DataTrigger Binding="{Binding ExecutionModeText}" Value="設定エラー">
+                                    <Setter Property="Background" Value="#FDE2E2" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+
                     <TextBlock
-                        x:Name="DryRunText"
+                        VerticalAlignment="Center"
                         FontWeight="SemiBold"
-                        Foreground="#795C00"
-                        Text="確認中" />
+                        Text="{Binding ExecutionModeText}">
+
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="#795C00" />
+
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ExecutionModeText}" Value="テスト実行">
+                                        <Setter Property="Foreground" Value="#795C00" />
+                                    </DataTrigger>
+
+                                    <DataTrigger Binding="{Binding ExecutionModeText}" Value="本番実行">
+                                        <Setter Property="Foreground" Value="#0A5C2D" />
+                                    </DataTrigger>
+
+                                    <DataTrigger Binding="{Binding ExecutionModeText}" Value="設定エラー">
+                                        <Setter Property="Foreground" Value="#911414" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </Border>
 
                 <TextBlock
@@ -110,17 +149,20 @@
                     Text="実行Runtime" />
 
                 <TextBlock
-                    x:Name="ExecutablePathText"
                     Grid.Column="5"
                     Margin="12,0,20,0"
                     VerticalAlignment="Center"
-                    TextTrimming="CharacterEllipsis" />
+                    FontWeight="SemiBold"
+                    Text="{Binding RuntimeVersion}"
+                    TextTrimming="CharacterEllipsis"
+                    ToolTip="{Binding ExecutablePath}" />
 
                 <Button
                     x:Name="ReloadSettingsButton"
                     Grid.Column="6"
                     Click="ReloadSettingsButton_Click"
-                    Content="再読み込み" />
+                    Content="再読み込み"
+                    IsEnabled="{Binding IsNotRunning}" />
             </Grid>
         </Border>
 
@@ -144,12 +186,14 @@
                         x:Name="ConfluenceDownloadCheckBox"
                         Content="1. Confluence添付ファイル取得"
                         IsChecked="True"
+                        IsEnabled="{Binding IsNotRunning}"
                         Tag="ConfluenceDownload" />
 
                     <CheckBox
                         x:Name="ExcelMacroCheckBox"
                         Content="2. 工数表集計（C#）"
                         IsChecked="True"
+                        IsEnabled="{Binding IsNotRunning}"
                         Tag="ExcelMacro" />
                 </StackPanel>
 
@@ -164,12 +208,14 @@
                         x:Name="WebAttendanceDownloadCheckBox"
                         Content="3. Web勤怠取得"
                         IsChecked="True"
+                        IsEnabled="{Binding IsNotRunning}"
                         Tag="WebAttendanceDownload" />
 
                     <CheckBox
                         x:Name="WorkingTimeCheckerCheckBox"
                         Content="4. 工数・勤怠比較"
                         IsChecked="True"
+                        IsEnabled="{Binding IsNotRunning}"
                         Tag="WorkingTimeChecker" />
                 </StackPanel>
 
@@ -184,12 +230,14 @@
                         x:Name="CopyConfluenceCheckBox"
                         Content="5. Confluenceコピー"
                         IsChecked="True"
+                        IsEnabled="{Binding IsNotRunning}"
                         Tag="CopyConfluence" />
 
                     <CheckBox
                         x:Name="PostRocketChatCheckBox"
                         Content="6. Rocket.Chat通知"
                         IsChecked="True"
+                        IsEnabled="{Binding IsNotRunning}"
                         Tag="PostRocketChat" />
                 </StackPanel>
             </Grid>
@@ -220,18 +268,18 @@
                             Text="実行ログ" />
 
                         <TextBlock
-                            x:Name="CurrentStepText"
                             Margin="16,0,0,0"
                             VerticalAlignment="Center"
                             Foreground="#526576"
-                            Text="待機中" />
+                            Text="{Binding CurrentStep}" />
                     </StackPanel>
 
                     <Button
                         x:Name="ClearLogButton"
                         Grid.Column="1"
                         Click="ClearLogButton_Click"
-                        Content="画面ログをクリア" />
+                        Content="画面ログをクリア"
+                        IsEnabled="{Binding IsNotRunning}" />
                 </Grid>
 
                 <TextBox
@@ -247,6 +295,8 @@
                     Foreground="#DCE8F2"
                     HorizontalScrollBarVisibility="Auto"
                     IsReadOnly="True"
+                    Text="{Binding LogText}"
+                    TextChanged="LogTextBox_TextChanged"
                     TextWrapping="NoWrap"
                     VerticalScrollBarVisibility="Auto" />
             </Grid>
@@ -263,13 +313,15 @@
                 <Button
                     x:Name="ValidateButton"
                     Click="ValidateButton_Click"
-                    Content="設定を検証" />
+                    Content="設定を検証"
+                    IsEnabled="{Binding CanRun}" />
 
                 <Button
                     x:Name="RunSelectedButton"
                     Background="#DDEEFF"
                     Click="RunSelectedButton_Click"
-                    Content="選択した処理を実行" />
+                    Content="選択した処理を実行"
+                    IsEnabled="{Binding CanRun}" />
 
                 <Button
                     x:Name="RunAllButton"
@@ -277,14 +329,15 @@
                     Click="RunAllButton_Click"
                     Content="すべて実行"
                     FontWeight="SemiBold"
-                    Foreground="White" />
+                    Foreground="White"
+                    IsEnabled="{Binding CanRun}" />
 
                 <Button
                     x:Name="CancelButton"
                     Background="#FDE2E2"
                     Click="CancelButton_Click"
                     Content="キャンセル"
-                    IsEnabled="False" />
+                    IsEnabled="{Binding IsRunning}" />
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal">
@@ -294,24 +347,27 @@
                     Content="ログフォルダーを開く" />
             </StackPanel>
         </Grid>
-    
+
         <Button
             x:Name="SettingsButton"
-            HorizontalAlignment="Right"
-            VerticalAlignment="Top"
             Margin="0,12,160,0"
             Padding="14,6"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Top"
             Panel.ZIndex="100"
+            Click="SettingsButton_Click"
             Content="アプリ設定"
-            Click="SettingsButton_Click" />
+            IsEnabled="{Binding IsNotRunning}" />
 
         <Button
             x:Name="CredentialSettingsButton"
-            HorizontalAlignment="Right"
-            VerticalAlignment="Top"
             Margin="0,12,12,0"
             Padding="14,6"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Top"
             Panel.ZIndex="100"
+            Click="CredentialSettingsButton_Click"
             Content="認証情報設定"
-            Click="CredentialSettingsButton_Click" /></Grid>
+            IsEnabled="{Binding IsNotRunning}" />
+    </Grid>
 </Window>

@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using WorkingTimeChecker.Core.Security;
+using WorkingTimeChecker.Gui.ViewModels;
 
 namespace WorkingTimeChecker.Gui;
 
@@ -11,8 +12,7 @@ namespace WorkingTimeChecker.Gui;
 /// </summary>
 public partial class CredentialSettingsWindow : Window
 {
-    private const string CredentialUserName =
-        "environment-variable";
+    private const string CredentialUserName = "environment-variable";
 
     private static readonly string[] WebAttendanceNames =
     [
@@ -35,9 +35,8 @@ public partial class CredentialSettingsWindow : Window
         "ROCKETCHAT_TOKEN",
     ];
 
-    private readonly WindowsCredentialService
-        _credentialService =
-            new();
+    private readonly WindowsCredentialService _credentialService = new();
+    private readonly CredentialSettingsViewModel _viewModel;
 
     /// <summary>
     /// 認証情報設定画面を作成します。
@@ -45,14 +44,15 @@ public partial class CredentialSettingsWindow : Window
     public CredentialSettingsWindow()
     {
         InitializeComponent();
-
-        Loaded +=
-            CredentialSettingsWindow_Loaded;
+        _viewModel = new CredentialSettingsViewModel();
+        _viewModel.RefreshRequested += OnRefreshRequested;
+        _viewModel.SaveRequested += OnSaveRequested;
+        _viewModel.CloseRequested += Close;
+        DataContext = _viewModel;
+        Loaded += CredentialSettingsWindow_Loaded;
     }
 
-    private void CredentialSettingsWindow_Loaded(
-        object sender,
-        RoutedEventArgs e)
+    private void CredentialSettingsWindow_Loaded(object sender, RoutedEventArgs e)
     {
         LoadRegisteredUserIds();
         RefreshStatus();
@@ -62,20 +62,16 @@ public partial class CredentialSettingsWindow : Window
             "変更する項目だけ入力してください。";
     }
 
-    private void RefreshButton_Click(
-        object sender,
-        RoutedEventArgs e)
+    private void OnRefreshRequested()
     {
         LoadRegisteredUserIds();
+
         RefreshStatus();
 
-        MessageText.Text =
-            "登録状態を更新しました。";
+        MessageText.Text = "登録状態を更新しました。";
     }
 
-    private void SaveButton_Click(
-        object sender,
-        RoutedEventArgs e)
+    private void OnSaveRequested()
     {
         try
         {
@@ -84,7 +80,7 @@ public partial class CredentialSettingsWindow : Window
 
             SaveIfEntered(
                 "DNDEV_AWS_ID",
-                DnDevIdTextBox.Text,
+                _viewModel.DnDevId,
                 savedNames);
 
             SaveIfEntered(
@@ -94,7 +90,7 @@ public partial class CredentialSettingsWindow : Window
 
             SaveIfEntered(
                 "GENIIE_ID",
-                GeniieIdTextBox.Text,
+                _viewModel.GeniieId,
                 savedNames);
 
             SaveIfEntered(
@@ -104,7 +100,7 @@ public partial class CredentialSettingsWindow : Window
 
             SaveIfEntered(
                 "APPS_ID",
-                AppsIdTextBox.Text,
+                _viewModel.AppsId,
                 savedNames);
 
             SaveIfEntered(
@@ -119,7 +115,7 @@ public partial class CredentialSettingsWindow : Window
 
             SaveIfEntered(
                 "ROCKETCHAT_USER_ID",
-                RocketChatUserIdTextBox.Text,
+                _viewModel.RocketChatUserId,
                 savedNames);
 
             SaveIfEntered(
@@ -170,80 +166,6 @@ public partial class CredentialSettingsWindow : Window
         }
     }
 
-    private void DeleteAllButton_Click(
-        object sender,
-        RoutedEventArgs e)
-    {
-        var result =
-            MessageBox.Show(
-                this,
-                "WorkingTimeCheckerの認証情報9項目を" +
-                "すべて削除します。" +
-                Environment.NewLine +
-                Environment.NewLine +
-                "削除後は処理を実行できなくなります。" +
-                Environment.NewLine +
-                "よろしいですか？",
-                "認証情報の削除確認",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning,
-                MessageBoxResult.No);
-
-        if (result != MessageBoxResult.Yes)
-        {
-            return;
-        }
-
-        try
-        {
-            var removedCount = 0;
-
-            foreach (var environmentVariableName in
-                     CredentialNames
-                         .RequiredEnvironmentVariableNames)
-            {
-                var targetName =
-                    CredentialNames.GetTargetName(
-                        environmentVariableName);
-
-                if (_credentialService.Remove(
-                        targetName))
-                {
-                    removedCount++;
-                }
-            }
-
-            ClearInputValues();
-            RefreshStatus();
-
-            MessageText.Text =
-                $"{removedCount}項目を削除しました。";
-
-            MessageBox.Show(
-                this,
-                $"{removedCount}項目を削除しました。",
-                "削除完了",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
-        }
-        catch (Exception exception)
-        {
-            MessageBox.Show(
-                this,
-                exception.Message,
-                "認証情報の削除エラー",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
-        }
-    }
-
-    private void CloseButton_Click(
-        object sender,
-        RoutedEventArgs e)
-    {
-        Close();
-    }
-
     private void SaveIfEntered(
         string environmentVariableName,
         string? value,
@@ -289,41 +211,22 @@ public partial class CredentialSettingsWindow : Window
     /// </summary>
     private void LoadRegisteredUserIds()
     {
-        DnDevIdTextBox.Text =
-            GetRegisteredValue(
-                "DNDEV_AWS_ID");
-
-        GeniieIdTextBox.Text =
-            GetRegisteredValue(
-                "GENIIE_ID");
-
-        AppsIdTextBox.Text =
-            GetRegisteredValue(
-                "APPS_ID");
-
-        RocketChatUserIdTextBox.Text =
-            GetRegisteredValue(
-                "ROCKETCHAT_USER_ID");
+        _viewModel.DnDevId = GetRegisteredValue("DNDEV_AWS_ID");
+        _viewModel.GeniieId = GetRegisteredValue("GENIIE_ID");
+        _viewModel.AppsId = GetRegisteredValue("APPS_ID");
+        _viewModel.RocketChatUserId = GetRegisteredValue("ROCKETCHAT_USER_ID");
     }
 
     /// <summary>
     /// Windows資格情報マネージャーから
     /// 登録済みの値を取得します。
     /// </summary>
-    private string GetRegisteredValue(
-        string environmentVariableName)
+    private string GetRegisteredValue(string environmentVariableName)
     {
-        var targetName =
-            CredentialNames.GetTargetName(
-                environmentVariableName);
+        var targetName = CredentialNames.GetTargetName(environmentVariableName);
+        var credential = _credentialService.Get(targetName);
 
-        var credential =
-            _credentialService.Get(
-                targetName);
-
-        return
-            credential?.Secret
-            ?? string.Empty;
+        return credential?.Secret ?? string.Empty;
     }
 
     /// <summary>
@@ -380,8 +283,8 @@ public partial class CredentialSettingsWindow : Window
 
     private void RefreshStatus()
     {
-                RefreshSecretMaskStatus();
-UpdateGroupStatus(
+        RefreshSecretMaskStatus();
+        UpdateGroupStatus(
             WebAttendanceStatusText,
             WebAttendanceNames);
 
@@ -469,21 +372,6 @@ UpdateGroupStatus(
         AppsPasswordBox.Clear();
         AppsTotpSecretBox.Clear();
 
-        RocketChatTokenBox.Clear();
-    }
-
-    private void ClearInputValues()
-    {
-        DnDevIdTextBox.Clear();
-        DnDevPasswordBox.Clear();
-        GeniieIdTextBox.Clear();
-        GeniiePasswordBox.Clear();
-
-        AppsIdTextBox.Clear();
-        AppsPasswordBox.Clear();
-        AppsTotpSecretBox.Clear();
-
-        RocketChatUserIdTextBox.Clear();
         RocketChatTokenBox.Clear();
     }
 }

@@ -1,13 +1,12 @@
 using System.Diagnostics;
 using System.IO;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
-
 using WorkingTimeChecker.Core.Application;
 using WorkingTimeChecker.Core.Configuration;
+using WorkingTimeChecker.Gui.ViewModels;
+
 namespace WorkingTimeChecker.Gui;
 
 public partial class MainWindow : Window
@@ -22,6 +21,7 @@ public partial class MainWindow : Window
         "PostRocketChat",
     ];
 
+    private readonly MainWindowViewModel _viewModel;
     private readonly bool _configCopiedOnStartup;
     private readonly RuntimeInstallResult _runtimeInstallResult;
     private readonly IReadOnlyList<string> _startupMessages;
@@ -34,37 +34,23 @@ public partial class MainWindow : Window
     private string _logDirectory = string.Empty;
     private string _envFilePath = string.Empty;
 
-    public MainWindow(
-        bool configCopied,
-        RuntimeInstallResult runtimeInstallResult,
-        IReadOnlyList<string> startupMessages)
+    public MainWindow(bool configCopied, RuntimeInstallResult runtimeInstallResult, IReadOnlyList<string> startupMessages)
     {
+        ArgumentNullException.ThrowIfNull(runtimeInstallResult);
+        ArgumentNullException.ThrowIfNull(startupMessages);
+
         InitializeComponent();
 
-        ArgumentNullException.ThrowIfNull(
-            runtimeInstallResult);
+        _viewModel = new MainWindowViewModel();
+        DataContext = _viewModel;
+        _configCopiedOnStartup = configCopied;
+        _runtimeInstallResult = runtimeInstallResult;
+        _startupMessages = startupMessages;
 
-        ArgumentNullException.ThrowIfNull(
-            startupMessages);
+        var runtimeDirectory = Path.GetDirectoryName(runtimeInstallResult.CliExecutablePath)
+            ?? throw new InvalidOperationException("RuntimeのCLIフォルダーを取得できません。");
 
-        _configCopiedOnStartup =
-            configCopied;
-
-        _runtimeInstallResult =
-            runtimeInstallResult;
-
-        _startupMessages =
-            startupMessages;
-
-        var runtimeDirectory =
-            Path.GetDirectoryName(
-                runtimeInstallResult.CliExecutablePath)
-            ?? throw new InvalidOperationException(
-                "RuntimeのCLIフォルダーを取得できません。");
-
-        SetApplicationPaths(
-            runtimeDirectory,
-            runtimeInstallResult.CliExecutablePath);
+        SetApplicationPaths(runtimeDirectory, runtimeInstallResult.CliExecutablePath, runtimeInstallResult.RuntimeVersion);
 
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
@@ -130,55 +116,15 @@ public partial class MainWindow : Window
             ApplicationPaths.LogDirectory);
     }
 
-
-    private void LoadConfigurationSummary()
+    private void SetApplicationPaths(string publishDirectory, string executablePath, string runtimeVersion)
     {
-        var targetMonth =
-            _configFileService.ReadScalar(
-                ApplicationPaths.ConfigFilePath,
-                "system",
-                "target_month");
-
-        var dryRunText =
-            _configFileService.ReadScalar(
-                ApplicationPaths.ConfigFilePath,
-                "system",
-                "dry_run");
-
-        var dryRun =
-            bool.TryParse(
-                dryRunText,
-                out var parsedDryRun) &&
-            parsedDryRun;
-
-        TargetMonthText.Text =
-            targetMonth ?? "-";
-
-        UpdateDryRunBadge(
-            dryRun);
-    }
-
-    private void SetApplicationPaths(
-        string publishDirectory,
-        string executablePath)
-    {
-        _publishDirectory =
-            publishDirectory;
-
-        _executablePath =
-            executablePath;
-
-        _configPath =
-            ApplicationPaths.ConfigFilePath;
-
-        _logDirectory =
-            ApplicationPaths.LogDirectory;
-
-        _envFilePath =
-            ApplicationPaths.EnvFilePath;
-
-        ExecutablePathText.Text =
-            _executablePath;
+        _publishDirectory = publishDirectory;
+        _executablePath = executablePath;
+        _configPath = ApplicationPaths.ConfigFilePath;
+        _logDirectory = ApplicationPaths.LogDirectory;
+        _envFilePath = ApplicationPaths.EnvFilePath;
+        _viewModel.ExecutablePath = executablePath;
+        _viewModel.RuntimeVersion = runtimeVersion;
     }
 
     private void ReloadSettings()
@@ -213,52 +159,26 @@ public partial class MainWindow : Window
                     "system",
                     "target_month");
 
-            var dryRun =
-                bool.TryParse(
-                    dryRunText,
-                    out var parsedDryRun) &&
-                parsedDryRun;
+            if (!bool.TryParse(dryRunText, out var dryRun))
+            {
+                throw new InvalidDataException("system.dry_run は true または false を指定してください。");
+            }
 
-            TargetMonthText.Text =
-                FormatTargetMonth(
-                    targetMonth
-                );
+            _viewModel.TargetMonth = FormatTargetMonth(targetMonth);
 
-            UpdateDryRunBadge(dryRun);
+            UpdateExecutionMode(dryRun);
 
-            AppendLog(
-                "[OK] 設定を読み込みました。"
-            );
+            _viewModel.HasConfigurationError = false;
+
+            AppendLog("[OK] 設定を読み込みました。");
         }
         catch (Exception exception)
         {
-            TargetMonthText.Text =
-                "取得失敗";
+            _viewModel.HasConfigurationError = true;
+            _viewModel.TargetMonth = "取得失敗";
+            _viewModel.ExecutionModeText = "設定エラー";
 
-            DryRunText.Text =
-                "設定エラー";
-
-            DryRunBadge.Background =
-                new SolidColorBrush(
-                    Color.FromRgb(
-                        253,
-                        226,
-                        226
-                    )
-                );
-
-            DryRunText.Foreground =
-                new SolidColorBrush(
-                    Color.FromRgb(
-                        145,
-                        20,
-                        20
-                    )
-                );
-
-            AppendLog(
-                "[NG] " + exception.Message
-            );
+            AppendLog($"[NG] {exception.Message}");
 
             MessageBox.Show(
                 this,
@@ -271,90 +191,37 @@ public partial class MainWindow : Window
     }
 
 
-    private static string FormatTargetMonth(
-        string? targetMonth)
+    private static string FormatTargetMonth(string? targetMonth)
     {
         if (string.IsNullOrWhiteSpace(targetMonth) ||
-            string.Equals(
-                targetMonth,
-                "auto",
-                StringComparison.OrdinalIgnoreCase
-            ))
+            string.Equals(targetMonth, "auto", StringComparison.OrdinalIgnoreCase))
         {
-            return
-                $"{DateTime.Now.Year}年" +
-                $"{DateTime.Now.Month:00}月 " +
-                "（自動）";
+            return $"{DateTime.Now.Year}年{DateTime.Now.Month:00}月 （自動）";
         }
+
+        var acceptedFormats =
+            new[]
+            {
+                "yyyy-MM",
+                "yyyy-M",
+                "yyyy/MM",
+                "yyyy/M",
+            };
 
         if (DateTime.TryParseExact(
-                targetMonth,
-                "yyyy-MM",
-                System.Globalization
-                    .CultureInfo
-                    .InvariantCulture,
-                System.Globalization
-                    .DateTimeStyles
-                    .None,
+                targetMonth, acceptedFormats, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,
                 out var parsedMonth))
         {
-            return
-                $"{parsedMonth.Year}年" +
-                $"{parsedMonth.Month:00}月";
+            return $"{parsedMonth.Year}年{parsedMonth.Month:00}月";
         }
 
-        return targetMonth;
+        throw new InvalidDataException("system.target_month は YYYY/MM、YYYY-MM、または auto の形式で指定してください。");
     }
 
-    private void UpdateDryRunBadge(
-        bool isDryRun)
+    private void UpdateExecutionMode(bool isDryRun)
     {
-        if (isDryRun)
-        {
-            DryRunText.Text =
-                "テスト実行";
-
-            DryRunBadge.Background =
-                new SolidColorBrush(
-                    Color.FromRgb(
-                        255,
-                        243,
-                        205
-                    )
-                );
-
-            DryRunText.Foreground =
-                new SolidColorBrush(
-                    Color.FromRgb(
-                        121,
-                        92,
-                        0
-                    )
-                );
-
-            return;
-        }
-
-        DryRunText.Text =
-            "本番実行";
-
-        DryRunBadge.Background =
-            new SolidColorBrush(
-                Color.FromRgb(
-                    217,
-                    237,
-                    224
-                )
-            );
-
-        DryRunText.Foreground =
-            new SolidColorBrush(
-                Color.FromRgb(
-                    10,
-                    92,
-                    45
-                )
-            );
+        _viewModel.ExecutionModeText = isDryRun ? "テスト実行" : "本番実行";
     }
 
     private async void ValidateButton_Click(
@@ -434,8 +301,7 @@ public partial class MainWindow : Window
                 }
             }
 
-            CurrentStepText.Text =
-                "正常終了";
+            _viewModel.CurrentStep = "正常終了";
 
             AppendLog(
                 "===== [OK] 選択した処理が完了しました ====="
@@ -451,21 +317,15 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
-            CurrentStepText.Text =
-                "キャンセル";
+            _viewModel.CurrentStep = "キャンセル";
 
-            AppendLog(
-                "[WARN] 実行をキャンセルしました。"
-            );
+            AppendLog("[WARN] 実行をキャンセルしました。");
         }
         catch (Exception exception)
         {
-            CurrentStepText.Text =
-                "失敗";
+            _viewModel.CurrentStep = "失敗";
 
-            AppendLog(
-                "[NG] " + exception.Message
-            );
+            AppendLog($"[NG] {exception.Message}");
 
             MessageBox.Show(
                 this,
@@ -538,12 +398,9 @@ public partial class MainWindow : Window
                 );
             }
 
-            CurrentStepText.Text =
-                "正常終了";
+            _viewModel.CurrentStep = "正常終了";
 
-            AppendLog(
-                "===== [OK] 実行が完了しました ====="
-            );
+            AppendLog("===== [OK] 実行が完了しました =====");
 
             MessageBox.Show(
                 this,
@@ -555,21 +412,15 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
-            CurrentStepText.Text =
-                "キャンセル";
+            _viewModel.CurrentStep = "キャンセル";
 
-            AppendLog(
-                "[WARN] 実行をキャンセルしました。"
-            );
+            AppendLog("[WARN] 実行をキャンセルしました。");
         }
         catch (Exception exception)
         {
-            CurrentStepText.Text =
-                "失敗";
+            _viewModel.CurrentStep = "失敗";
 
-            AppendLog(
-                "[NG] " + exception.Message
-            );
+            AppendLog("[NG] " + exception.Message);
 
             MessageBox.Show(
                 this,
@@ -588,28 +439,17 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task<int> RunSingleProcessAsync(
-        IReadOnlyList<string> arguments,
-        string displayName,
-        CancellationToken cancellationToken)
+    private async Task<int> RunSingleProcessAsync(IReadOnlyList<string> arguments, string displayName, CancellationToken cancellationToken)
     {
         if (!File.Exists(_executablePath))
         {
-            throw new FileNotFoundException(
-                "Release版CLIが見つかりません。",
-                _executablePath
-            );
+            throw new FileNotFoundException("Release版CLIが見つかりません。", _executablePath);
         }
 
-        CurrentStepText.Text =
-            $"実行中: {displayName}";
+        _viewModel.CurrentStep = $"実行中: {displayName}";
 
         AppendLog("");
-        AppendLog(
-            "===== 実行開始: " +
-            displayName +
-            " ====="
-        );
+        AppendLog($"===== 実行開始: {displayName} =====");
 
         var startInfo =
             new ProcessStartInfo
@@ -668,15 +508,11 @@ public partial class MainWindow : Window
         using var process =
             new Process
             {
-                StartInfo =
-                    startInfo,
-
-                EnableRaisingEvents =
-                    true,
+                StartInfo = startInfo,
+                EnableRaisingEvents = true,
             };
 
-        _runningProcess =
-            process;
+        _runningProcess = process;
 
         process.OutputDataReceived +=
             (_, eventArgs) =>
@@ -704,33 +540,35 @@ public partial class MainWindow : Window
                 }
             };
 
-        if (!process.Start())
-        {
-            throw new InvalidOperationException(
-                "CLIを起動できませんでした。"
-            );
-        }
-
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
-
         try
         {
-            await process.WaitForExitAsync(
-                cancellationToken
-            );
-        }
-        catch (OperationCanceledException)
-        {
-            TryKillProcess(process);
-            throw;
+            if (!process.Start())
+            {
+                throw new InvalidOperationException("CLIを起動できませんでした。");
+            }
+
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+
+            try
+            {
+                await process.WaitForExitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                TryKillProcess(process);
+                throw;
+            }
+
+            return process.ExitCode;
         }
         finally
         {
-            _runningProcess = null;
+            if (ReferenceEquals(_runningProcess, process))
+            {
+                _runningProcess = null;
+            }
         }
-
-        return process.ExitCode;
     }
 
     private List<string> GetSelectedSteps()
@@ -772,22 +610,16 @@ public partial class MainWindow : Window
             .ToList();
     }
 
-    private string BuildExecutionConfirmation(
-        IEnumerable<string> steps)
+    private string BuildExecutionConfirmation(IEnumerable<string> steps)
     {
         var stepText =
             string.Join(
                 Environment.NewLine,
                 steps.Select(
                     step =>
-                        "・" + GetStepDisplayName(step)
-                )
-            );
+                        "・" + GetStepDisplayName(step)));
 
-        var mode =
-            DryRunText.Text == "テスト実行"
-                ? "テスト実行"
-                : "本番実行";
+        var mode = _viewModel.ExecutionModeText;
 
         return
             "次の処理を実行します。" +
@@ -830,50 +662,13 @@ public partial class MainWindow : Window
         };
     }
 
-    private void SetRunningState(
-        bool isRunning)
+    private void SetRunningState(bool isRunning)
     {
-        ValidateButton.IsEnabled =
-            !isRunning;
+        _viewModel.IsRunning = isRunning;
 
-        RunSelectedButton.IsEnabled =
-            !isRunning;
-
-        RunAllButton.IsEnabled =
-            !isRunning;
-
-        ReloadSettingsButton.IsEnabled =
-            !isRunning;
-
-        CancelButton.IsEnabled =
-            isRunning;
-
-        ConfluenceDownloadCheckBox.IsEnabled =
-            !isRunning;
-
-        ExcelMacroCheckBox.IsEnabled =
-            !isRunning;
-
-        WebAttendanceDownloadCheckBox.IsEnabled =
-            !isRunning;
-
-        WorkingTimeCheckerCheckBox.IsEnabled =
-            !isRunning;
-
-        CopyConfluenceCheckBox.IsEnabled =
-            !isRunning;
-
-        PostRocketChatCheckBox.IsEnabled =
-            !isRunning;
-
-        if (!isRunning &&
-            CurrentStepText.Text.StartsWith(
-                "実行中:",
-                StringComparison.Ordinal
-            ))
+        if (!isRunning && _viewModel.CurrentStep.StartsWith("実行中:", StringComparison.Ordinal))
         {
-            CurrentStepText.Text =
-                "待機中";
+            _viewModel.CurrentStep = "待機中";
         }
     }
 
@@ -945,7 +740,7 @@ public partial class MainWindow : Window
         object sender,
         RoutedEventArgs e)
     {
-        LogTextBox.Clear();
+        _viewModel.LogText = string.Empty;
     }
 
     private void OpenLogFolderButton_Click(
@@ -984,28 +779,15 @@ public partial class MainWindow : Window
         }
     }
 
-    private void AppendLog(
-        string message)
+    private void AppendLog(string message)
     {
-        var timestamp =
-            DateTime.Now.ToString(
-                "HH:mm:ss"
-            );
-
-        LogTextBox.AppendText(
-            $"[{timestamp}] {message}" +
-            Environment.NewLine
-        );
-
-        LogTextBox.ScrollToEnd();
+        var timestamp = DateTime.Now.ToString("HH:mm:ss");
+        _viewModel.LogText += $"[{timestamp}] {message}" + Environment.NewLine;
     }
 
-    private void MainWindow_Closing(
-        object? sender,
-        System.ComponentModel.CancelEventArgs e)
+    private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
-        if (_runningProcess is null ||
-            _runningProcess.HasExited)
+        if (!_viewModel.IsRunning)
         {
             return;
         }
@@ -1018,8 +800,7 @@ public partial class MainWindow : Window
                 "処理を中止して画面を閉じますか？",
                 "終了確認",
                 MessageBoxButton.YesNo,
-                MessageBoxImage.Warning
-            );
+                MessageBoxImage.Warning);
 
         if (result != MessageBoxResult.Yes)
         {
@@ -1029,9 +810,10 @@ public partial class MainWindow : Window
 
         _cancellationTokenSource?.Cancel();
 
-        TryKillProcess(
-            _runningProcess
-        );
+        if (_runningProcess is not null)
+        {
+            TryKillProcess(_runningProcess);
+        }
     }
 
     private void SettingsButton_Click(
@@ -1098,5 +880,10 @@ public partial class MainWindow : Window
 
         AppendLog(
             "[INFO] 認証情報の登録状態を更新しました。");
+    }
+
+    private void LogTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        LogTextBox.ScrollToEnd();
     }
 }
