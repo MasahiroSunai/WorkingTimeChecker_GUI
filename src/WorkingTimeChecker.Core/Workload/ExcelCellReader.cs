@@ -11,7 +11,7 @@ internal static class ExcelCellReader
         string sheetName)
     {
         var sheet = workbookPart
-            .Workbook
+            .Workbook?
             .Sheets?
             .Elements<Sheet>()
             .FirstOrDefault(
@@ -46,7 +46,7 @@ internal static class ExcelCellReader
         string cellReference)
     {
         return worksheetPart
-            .Worksheet
+            .Worksheet?
             .Descendants<Cell>()
             .FirstOrDefault(
                 cell => string.Equals(
@@ -217,7 +217,7 @@ internal static class ExcelCellReader
             string definedName)
     {
         var item = workbookPart
-            .Workbook
+            .Workbook?
             .DefinedNames?
             .Elements<DefinedName>()
             .FirstOrDefault(

@@ -158,11 +158,9 @@
                     ToolTip="{Binding ExecutablePath}" />
 
                 <Button
-                    x:Name="ReloadSettingsButton"
                     Grid.Column="6"
-                    Click="ReloadSettingsButton_Click"
-                    Content="再読み込み"
-                    IsEnabled="{Binding IsNotRunning}" />
+                    Command="{Binding ReloadSettingsCommand}"
+                    Content="再読み込み" />
             </Grid>
         </Border>
 
@@ -183,18 +181,14 @@
                         Text="取得・集計" />
 
                     <CheckBox
-                        x:Name="ConfluenceDownloadCheckBox"
                         Content="1. Confluence添付ファイル取得"
-                        IsChecked="True"
-                        IsEnabled="{Binding IsNotRunning}"
-                        Tag="ConfluenceDownload" />
+                        IsChecked="{Binding IsConfluenceDownloadSelected}"
+                        IsEnabled="{Binding IsNotRunning}" />
 
                     <CheckBox
-                        x:Name="ExcelMacroCheckBox"
                         Content="2. 工数表集計（C#）"
-                        IsChecked="True"
-                        IsEnabled="{Binding IsNotRunning}"
-                        Tag="ExcelMacro" />
+                        IsChecked="{Binding IsExcelMacroSelected}"
+                        IsEnabled="{Binding IsNotRunning}" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="1">
@@ -205,18 +199,14 @@
                         Text="勤怠チェック" />
 
                     <CheckBox
-                        x:Name="WebAttendanceDownloadCheckBox"
                         Content="3. Web勤怠取得"
-                        IsChecked="True"
-                        IsEnabled="{Binding IsNotRunning}"
-                        Tag="WebAttendanceDownload" />
+                        IsChecked="{Binding IsWebAttendanceDownloadSelected}"
+                        IsEnabled="{Binding IsNotRunning}" />
 
                     <CheckBox
-                        x:Name="WorkingTimeCheckerCheckBox"
                         Content="4. 工数・勤怠比較"
-                        IsChecked="True"
-                        IsEnabled="{Binding IsNotRunning}"
-                        Tag="WorkingTimeChecker" />
+                        IsChecked="{Binding IsWorkingTimeCheckerSelected}"
+                        IsEnabled="{Binding IsNotRunning}" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="2">
@@ -227,18 +217,14 @@
                         Text="通知" />
 
                     <CheckBox
-                        x:Name="CopyConfluenceCheckBox"
                         Content="5. Confluenceコピー"
-                        IsChecked="True"
-                        IsEnabled="{Binding IsNotRunning}"
-                        Tag="CopyConfluence" />
+                        IsChecked="{Binding IsCopyConfluenceSelected}"
+                        IsEnabled="{Binding IsNotRunning}" />
 
                     <CheckBox
-                        x:Name="PostRocketChatCheckBox"
                         Content="6. Rocket.Chat通知"
-                        IsChecked="True"
-                        IsEnabled="{Binding IsNotRunning}"
-                        Tag="PostRocketChat" />
+                        IsChecked="{Binding IsPostRocketChatSelected}"
+                        IsEnabled="{Binding IsNotRunning}" />
                 </StackPanel>
             </Grid>
         </Border>
@@ -275,11 +261,9 @@
                     </StackPanel>
 
                     <Button
-                        x:Name="ClearLogButton"
                         Grid.Column="1"
-                        Click="ClearLogButton_Click"
-                        Content="画面ログをクリア"
-                        IsEnabled="{Binding IsNotRunning}" />
+                        Command="{Binding ClearLogCommand}"
+                        Content="画面ログをクリア" />
                 </Grid>
 
                 <TextBox
@@ -310,41 +294,28 @@
             </Grid.ColumnDefinitions>
 
             <StackPanel Grid.Column="0" Orientation="Horizontal">
-                <Button
-                    x:Name="ValidateButton"
-                    Click="ValidateButton_Click"
-                    Content="設定を検証"
-                    IsEnabled="{Binding CanRun}" />
+                <Button Command="{Binding ValidateCommand}" Content="設定を検証" />
 
                 <Button
-                    x:Name="RunSelectedButton"
                     Background="#DDEEFF"
-                    Click="RunSelectedButton_Click"
-                    Content="選択した処理を実行"
-                    IsEnabled="{Binding CanRun}" />
+                    Command="{Binding RunSelectedCommand}"
+                    Content="選択した処理を実行" />
 
                 <Button
-                    x:Name="RunAllButton"
                     Background="#1976D2"
-                    Click="RunAllButton_Click"
+                    Command="{Binding RunAllCommand}"
                     Content="すべて実行"
                     FontWeight="SemiBold"
-                    Foreground="White"
-                    IsEnabled="{Binding CanRun}" />
+                    Foreground="White" />
 
                 <Button
-                    x:Name="CancelButton"
                     Background="#FDE2E2"
-                    Click="CancelButton_Click"
-                    Content="キャンセル"
-                    IsEnabled="{Binding IsRunning}" />
+                    Command="{Binding CancelCommand}"
+                    Content="キャンセル" />
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal">
-                <Button
-                    x:Name="OpenLogFolderButton"
-                    Click="OpenLogFolderButton_Click"
-                    Content="ログフォルダーを開く" />
+                <Button Command="{Binding OpenLogFolderCommand}" Content="ログフォルダーを開く" />
             </StackPanel>
         </Grid>
 

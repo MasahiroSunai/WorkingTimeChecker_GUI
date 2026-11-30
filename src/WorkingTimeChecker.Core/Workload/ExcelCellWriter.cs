@@ -17,12 +17,12 @@ internal static class ExcelCellWriter
         int columnIndex)
     {
         var sheetData =
-            worksheetPart.Worksheet.GetFirstChild<SheetData>()
-            ?? worksheetPart.Worksheet.AppendChild(
+            worksheetPart.Worksheet?.GetFirstChild<SheetData>()
+            ?? worksheetPart.Worksheet?.AppendChild(
                 new SheetData()
             );
 
-        var row = sheetData
+        var row = sheetData?
             .Elements<Row>()
             .FirstOrDefault(
                 item =>
@@ -37,7 +37,7 @@ internal static class ExcelCellWriter
                 RowIndex = rowIndex,
             };
 
-            var nextRow = sheetData
+            var nextRow = sheetData?
                 .Elements<Row>()
                 .FirstOrDefault(
                     item =>
@@ -47,11 +47,11 @@ internal static class ExcelCellWriter
 
             if (nextRow is null)
             {
-                sheetData.Append(row);
+                sheetData?.Append(row);
             }
             else
             {
-                sheetData.InsertBefore(
+                sheetData?.InsertBefore(
                     row,
                     nextRow
                 );

@@ -310,7 +310,7 @@ public sealed class AggregationSettingsReader
         var lastRow = startRow - 1;
 
         var sheetData =
-            worksheetPart.Worksheet.GetFirstChild<
+            worksheetPart.Worksheet?.GetFirstChild<
                 DocumentFormat.OpenXml.Spreadsheet.SheetData
             >();
 

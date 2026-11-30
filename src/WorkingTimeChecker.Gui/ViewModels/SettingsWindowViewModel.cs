@@ -1,0 +1,340 @@
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using WorkingTimeChecker.Core.Application;
+using WorkingTimeChecker.Core.Configuration;
+using WorkingTimeChecker.Gui.Services;
+
+namespace WorkingTimeChecker.Gui.ViewModels;
+
+public partial class SettingsWindowViewModel : ObservableObject
+{
+    private const string DryRunKey = "system.dry_run";
+    private static readonly Regex SettingLinePattern = new(
+        @"^(?<indent>\s*)(?<key>[^:#]+):(?<rest>.*)$",
+        RegexOptions.Compiled);
+
+    private static readonly HashSet<string> BooleanKeys = new(StringComparer.Ordinal)
+    {
+        "system.send_mail",
+    };
+
+    private static readonly Dictionary<string, string> DisplayLabels = new(StringComparer.Ordinal)
+    {
+        ["system.encoding"] = "文字コード",
+        ["system.timezone"] = "タイムゾーン",
+        ["system.toAddress"] = "メール送信先",
+        ["system.target_month"] = "対象年月",
+        ["system.dry_run"] = "実行モード",
+        ["system.send_mail"] = "メール送信",
+        ["confluence.dndev.url"] = "dndev URL",
+        ["confluence.dndev.download_page_id"] = "dndev 取得ページID",
+        ["confluence.dndev.upload_page_id"] = "dndev 更新ページID",
+        ["confluence.dndev.cert_dir"] = "dndev 証明書フォルダー",
+        ["confluence.geniie.url"] = "geniie URL",
+        ["confluence.geniie.download_page_id"] = "geniie 取得ページID",
+        ["confluence.geniie.upload_page_id"] = "geniie 更新ページID",
+        ["apps.base_url"] = "Web勤怠 URL",
+        ["apps.filter_id"] = "レポートID",
+        ["apps.csv_suffix"] = "CSVファイル名末尾",
+        ["paths.workload_download_dir"] = "工数表ダウンロード先",
+        ["paths.workload_aggregate_file"] = "工数集計ファイル",
+        ["paths.web_attendance_file"] = "Web勤怠CSV",
+        ["paths.member_file"] = "メンバーファイル",
+        ["paths.work_map_file"] = "工数マッピングファイル",
+        ["rocketchat.url"] = "Rocket.Chat URL",
+        ["rocketchat.room"] = "通知先ルーム",
+        ["selenium.login.username_input"] = "ユーザーID入力欄",
+        ["selenium.login.password_input"] = "パスワード入力欄",
+        ["selenium.login.login_button"] = "ログインボタン",
+        ["selenium.totp.input"] = "TOTP入力欄",
+        ["selenium.totp.submit_button"] = "TOTP送信ボタン",
+        ["selenium.export.encoding_select"] = "文字コード選択欄",
+        ["selenium.export.encoding_value"] = "文字コード選択値",
+        ["selenium.export.format_select"] = "形式選択欄",
+        ["selenium.export.format_value"] = "形式選択値",
+        ["selenium.export.export_button"] = "エクスポートボタン",
+    };
+
+    private readonly string _configPath;
+    private readonly ConfigFileService _configFileService = new();
+    private readonly ConfigBackupService _configBackupService = new();
+    private readonly ConfigValidationService _configValidationService;
+    private readonly IDialogService _dialogService;
+
+    private readonly Dictionary<string, SettingItemViewModel> _itemMap = new(StringComparer.Ordinal);
+
+    public ObservableCollection<SettingItemViewModel> SystemSettings { get; } = [];
+    public ObservableCollection<SettingItemViewModel> PathsSettings { get; } = [];
+    public ObservableCollection<SettingItemViewModel> ConfluenceSettings { get; } = [];
+    public ObservableCollection<SettingItemViewModel> ServiceSettings { get; } = [];
+    public ObservableCollection<SettingItemViewModel> SeleniumSettings { get; } = [];
+
+    [ObservableProperty]
+    private string messageText = string.Empty;
+
+    [ObservableProperty]
+    private bool canSave = true;
+
+    public bool SettingsSaved { get; private set; }
+    public event Action? CloseRequested;
+
+    public SettingsWindowViewModel(string configPath, IDialogService? dialogService = null)
+    {
+        _configPath = Path.GetFullPath(configPath);
+        _dialogService = dialogService ?? new WindowsDialogService();
+        _configValidationService = new ConfigValidationService(_configFileService);
+
+        LoadSettings();
+    }
+
+    [RelayCommand]
+    public void ReloadSettings()
+    {
+        try
+        {
+            LoadSettings();
+            CanSave = true;
+            MessageText = "設定を再読み込みしました。";
+        }
+        catch (Exception ex)
+        {
+            CanSave = false;
+            MessageText = "設定を読み込めませんでした。";
+            _dialogService.ShowError(ex.Message, "設定読み込みエラー");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanSave))]
+    private void Save()
+    {
+        string? temporaryPath = null;
+        try
+        {
+            ValidateInputValues();
+
+            var originalLines = File.ReadAllLines(_configPath, Encoding.UTF8);
+            var updatedLines = UpdateLines(originalLines);
+            temporaryPath = _configPath + ".tmp";
+            File.WriteAllLines(temporaryPath, updatedLines, new UTF8Encoding(false));
+
+            var validationResult = _configValidationService.ValidateFile(temporaryPath);
+            if (!validationResult.IsValid)
+            {
+                throw new InvalidDataException(string.Join(Environment.NewLine, validationResult.Errors));
+            }
+
+            var backupPath = _configBackupService.CreateBackup(_configPath, ApplicationPaths.ConfigBackupDirectory);
+            File.Copy(temporaryPath, _configPath, overwrite: true);
+            SettingsSaved = true;
+
+            MessageText = $"設定を保存しました。バックアップ: {Path.GetFileName(backupPath)}";
+            _dialogService.ShowInformation(
+                $"config.yamlを保存しました。{Environment.NewLine}{Environment.NewLine}バックアップ:{Environment.NewLine}{backupPath}",
+                "保存完了");
+        }
+        catch (Exception ex)
+        {
+            MessageText = "設定の保存に失敗しました。";
+            _dialogService.ShowError(ex.Message, "設定保存エラー");
+        }
+        finally
+        {
+            DeleteTemporaryFile(temporaryPath);
+        }
+    }
+
+    [RelayCommand]
+    private void Close()
+    {
+        CloseRequested?.Invoke();
+    }
+
+    private void LoadSettings()
+    {
+        if (!File.Exists(_configPath))
+        {
+            throw new FileNotFoundException("config.yamlが見つかりません。", _configPath);
+        }
+
+        _itemMap.Clear();
+        SystemSettings.Clear();
+        PathsSettings.Clear();
+        ConfluenceSettings.Clear();
+        ServiceSettings.Clear();
+        SeleniumSettings.Clear();
+
+        var settings = ParseSettings(File.ReadAllLines(_configPath, Encoding.UTF8));
+        foreach (var (key, value) in settings)
+        {
+            var displayName = DisplayLabels.TryGetValue(key, out var label) ? label : key;
+            var editorType = SettingEditorType.Text;
+
+            if (string.Equals(key, DryRunKey, StringComparison.Ordinal))
+            {
+                editorType = SettingEditorType.ExecutionMode;
+            }
+            else if (BooleanKeys.Contains(key))
+            {
+                editorType = SettingEditorType.Boolean;
+            }
+
+            var item = new SettingItemViewModel(key, displayName, value, editorType);
+            _itemMap[key] = item;
+
+            if (key.StartsWith("system.", StringComparison.Ordinal))
+                SystemSettings.Add(item);
+            else if (key.StartsWith("paths.", StringComparison.Ordinal))
+                PathsSettings.Add(item);
+            else if (key.StartsWith("confluence.", StringComparison.Ordinal))
+                ConfluenceSettings.Add(item);
+            else if (key.StartsWith("selenium.", StringComparison.Ordinal))
+                SeleniumSettings.Add(item);
+            else
+                ServiceSettings.Add(item);
+        }
+
+        MessageText = $"設定ファイル: {_configPath}";
+    }
+
+    private void ValidateInputValues()
+    {
+        if (!_itemMap.TryGetValue("system.target_month", out var targetMonthItem))
+        {
+            throw new InvalidDataException("system.target_month が設定項目に存在しません。");
+        }
+
+        var targetMonth = targetMonthItem.StringValue.Trim();
+        var acceptedFormats = new[] { "yyyy-MM", "yyyy-M", "yyyy/MM", "yyyy/M" };
+        var isAuto = string.Equals(targetMonth, "auto", StringComparison.OrdinalIgnoreCase);
+        var isValidMonth = DateTime.TryParseExact(targetMonth, acceptedFormats, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _);
+
+        if (!isAuto && !isValidMonth)
+        {
+            throw new InvalidDataException("対象年月はYYYY/MM、YYYY-MM、またはautoの形式で入力してください。");
+        }
+
+        foreach (var urlKey in new[] { "confluence.dndev.url", "confluence.geniie.url", "apps.base_url", "rocketchat.url" })
+        {
+            if (_itemMap.TryGetValue(urlKey, out var urlItem))
+            {
+                var value = urlItem.StringValue.Trim();
+                if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+                {
+                    throw new InvalidDataException($"{urlItem.DisplayName}のURL形式が不正です。");
+                }
+            }
+        }
+
+        foreach (var item in _itemMap.Values)
+        {
+            if (item.EditorType == SettingEditorType.Boolean || item.EditorType == SettingEditorType.ExecutionMode)
+                continue;
+
+            if (string.IsNullOrWhiteSpace(item.StringValue))
+            {
+                throw new InvalidDataException($"{item.DisplayName}が空です。");
+            }
+        }
+    }
+
+    private string[] UpdateLines(IReadOnlyList<string> originalLines)
+    {
+        var result = originalLines.ToArray();
+        var sectionKeys = new Dictionary<int, string>();
+
+        for (var index = 0; index < result.Length; index++)
+        {
+            var line = result[index];
+            var match = SettingLinePattern.Match(line);
+            if (!match.Success) continue;
+
+            var indentText = match.Groups["indent"].Value;
+            var level = indentText.Length / 2;
+            var key = match.Groups["key"].Value.Trim();
+            var rest = match.Groups["rest"].Value.Trim();
+
+            var obsoleteLevels = sectionKeys.Keys.Where(k => k >= level).ToArray();
+            foreach (var lvl in obsoleteLevels) sectionKeys.Remove(lvl);
+
+            if (string.IsNullOrEmpty(rest))
+            {
+                sectionKeys[level] = key;
+                continue;
+            }
+
+            var pathParts = sectionKeys.Where(p => p.Key < level).OrderBy(p => p.Key).Select(p => p.Value).Append(key);
+            var fullKey = string.Join(".", pathParts);
+
+            if (_itemMap.TryGetValue(fullKey, out var item))
+            {
+                result[index] = indentText + key + ": " + item.GetFormattedYamlValue();
+            }
+        }
+
+        return result;
+    }
+
+    private static Dictionary<string, string> ParseSettings(IReadOnlyList<string> lines)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        var sectionKeys = new Dictionary<int, string>();
+
+        foreach (var line in lines)
+        {
+            if (string.IsNullOrWhiteSpace(line) || line.TrimStart().StartsWith('#') || line.TrimStart().StartsWith('-'))
+                continue;
+
+            var match = SettingLinePattern.Match(line);
+            if (!match.Success) continue;
+
+            var indent = match.Groups["indent"].Value.Length;
+            var level = indent / 2;
+            var key = match.Groups["key"].Value.Trim();
+            var rest = match.Groups["rest"].Value.Trim();
+
+            var obsoleteLevels = sectionKeys.Keys.Where(k => k >= level).ToArray();
+            foreach (var lvl in obsoleteLevels) sectionKeys.Remove(lvl);
+
+            if (string.IsNullOrEmpty(rest))
+            {
+                sectionKeys[level] = key;
+                continue;
+            }
+
+            var pathParts = sectionKeys.Where(p => p.Key < level).OrderBy(p => p.Key).Select(p => p.Value).Append(key);
+            var fullKey = string.Join(".", pathParts);
+
+            result[fullKey] = RemoveMatchingQuotes(RemoveInlineComment(rest));
+        }
+
+        return result;
+    }
+
+    private static string RemoveInlineComment(string value)
+    {
+        if (value.StartsWith('"') || value.StartsWith('\'')) return value;
+        var idx = value.IndexOf(" #", StringComparison.Ordinal);
+        return idx >= 0 ? value[..idx].TrimEnd() : value;
+    }
+
+    private static string RemoveMatchingQuotes(string value)
+    {
+        if (value.Length < 2) return value;
+        if ((value[0] == '\'' && value[^1] == '\'') || (value[0] == '"' && value[^1] == '"'))
+        {
+            var unquoted = value[1..^1];
+            return value[0] == '\'' ? unquoted.Replace("''", "'", StringComparison.Ordinal) : unquoted;
+        }
+        return value;
+    }
+
+    private static void DeleteTemporaryFile(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
+        try { File.Delete(path); } catch { }
+    }
+}

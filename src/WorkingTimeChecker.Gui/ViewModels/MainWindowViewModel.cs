@@ -1,10 +1,39 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using WorkingTimeChecker.Core.Application;
+using WorkingTimeChecker.Core.Configuration;
+using WorkingTimeChecker.Gui.Services;
 
 namespace WorkingTimeChecker.Gui.ViewModels;
 
-public partial class MainWindowViewModel
-    : ObservableObject
+public partial class MainWindowViewModel : ObservableObject
 {
+    private static readonly string[] StepOrder = [
+        "ConfluenceDownload",
+        "ExcelMacro",
+        "WebAttendanceDownload",
+        "WorkingTimeChecker",
+        "CopyConfluence",
+        "PostRocketChat"
+    ];
+
+    private readonly ConfigFileService _configFileService = new();
+    private readonly IDialogService _dialogService;
+    private CancellationTokenSource? _cancellationTokenSource;
+    private Process? _runningProcess;
+
+    private string _publishDirectory = string.Empty;
+    private string _executablePath = string.Empty;
+    private string _configPath = string.Empty;
+    private string _logDirectory = string.Empty;
+    private string _envFilePath = string.Empty;
+
+    #region Observable Properties (状態・表示)
+
     [ObservableProperty]
     private string currentStep = "待機中";
 
@@ -14,10 +43,18 @@ public partial class MainWindowViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotRunning))]
     [NotifyPropertyChangedFor(nameof(CanRun))]
+    [NotifyCanExecuteChangedFor(nameof(RunSelectedCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RunAllCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ValidateCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ReloadSettingsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CancelCommand))]
     private bool isRunning;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanRun))]
+    [NotifyCanExecuteChangedFor(nameof(RunSelectedCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RunAllCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ValidateCommand))]
     private bool hasConfigurationError;
 
     [ObservableProperty]
@@ -32,10 +69,433 @@ public partial class MainWindowViewModel
     [ObservableProperty]
     private string executionModeText = "確認中";
 
-    public bool IsNotRunning =>
-        !IsRunning;
+    public bool IsNotRunning => !IsRunning;
+    public bool CanRun => IsNotRunning && !HasConfigurationError;
 
-    public bool CanRun =>
-        IsNotRunning &&
-        !HasConfigurationError;
+    #endregion
+
+    #region Observable Properties (各ステップの選択状態)
+
+    [ObservableProperty]
+    private bool isConfluenceDownloadSelected = true;
+
+    [ObservableProperty]
+    private bool isExcelMacroSelected = true;
+
+    [ObservableProperty]
+    private bool isWebAttendanceDownloadSelected = true;
+
+    [ObservableProperty]
+    private bool isWorkingTimeCheckerSelected = true;
+
+    [ObservableProperty]
+    private bool isCopyConfluenceSelected = true;
+
+    [ObservableProperty]
+    private bool isPostRocketChatSelected = true;
+
+    #endregion
+
+    public MainWindowViewModel(IDialogService? dialogService = null)
+    {
+        _dialogService = dialogService ?? new WindowsDialogService();
+    }
+
+    public void Initialize(RuntimeInstallResult runtimeInstallResult, bool configCopied, IReadOnlyList<string> startupMessages)
+    {
+        ExecutablePath = runtimeInstallResult.CliExecutablePath;
+        RuntimeVersion = runtimeInstallResult.RuntimeVersion;
+        _executablePath = runtimeInstallResult.CliExecutablePath;
+        _publishDirectory = Path.GetDirectoryName(_executablePath) ?? string.Empty;
+        _configPath = ApplicationPaths.ConfigFilePath;
+        _logDirectory = ApplicationPaths.LogDirectory;
+        _envFilePath = ApplicationPaths.EnvFilePath;
+
+        ReloadSettings();
+
+        foreach (var message in startupMessages)
+        {
+            AppendLog(message);
+        }
+
+        AppendLog(configCopied
+            ? "[OK] 初期設定をLocalAppDataへコピーしました。"
+            : "[OK] LocalAppDataの既存設定を使用します。");
+
+        var runtimeStatusText = runtimeInstallResult.Status switch
+        {
+            RuntimeInstallStatus.Installed => "初回インストール",
+            RuntimeInstallStatus.Updated => "更新",
+            RuntimeInstallStatus.AlreadyInstalled => "導入済みRuntimeを使用",
+            _ => runtimeInstallResult.Status.ToString(),
+        };
+
+        AppendLog($"[OK] Runtimeバージョン: {runtimeInstallResult.RuntimeVersion}");
+        AppendLog($"[OK] Runtime状態: {runtimeStatusText}");
+        AppendLog($"[OK] CLI: {runtimeInstallResult.CliExecutablePath}");
+        AppendLog($"[OK] 設定ファイル: {ApplicationPaths.ConfigFilePath}");
+        AppendLog($"[OK] ログフォルダー: {ApplicationPaths.LogDirectory}");
+    }
+
+    #region Commands
+
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    private async Task ValidateAsync()
+    {
+        await RunCliAsync(["--only", "ExcelMacro", "--validate"], "設定検証");
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    private async Task RunSelectedAsync()
+    {
+        var selectedSteps = GetSelectedSteps();
+        if (selectedSteps.Count == 0)
+        {
+            _dialogService.ShowInformation(
+                "実行する処理を1つ以上選択してください。",
+                "ステップ未選択");
+            return;
+        }
+
+        var confirmed = _dialogService.ShowWarningConfirmation(
+            BuildExecutionConfirmation(selectedSteps),
+            "選択処理の実行確認");
+
+        if (!confirmed) return;
+
+        SetRunningState(true);
+        _cancellationTokenSource = new CancellationTokenSource();
+
+        try
+        {
+            foreach (var step in selectedSteps)
+            {
+                _cancellationTokenSource.Token.ThrowIfCancellationRequested();
+                var exitCode = await RunSingleProcessAsync(["--only", step], step, _cancellationTokenSource.Token);
+                if (exitCode != 0)
+                {
+                    throw new InvalidOperationException($"{step}が失敗しました。終了コード: {exitCode}");
+                }
+            }
+
+            CurrentStep = "正常終了";
+            AppendLog("===== [OK] 選択した処理が完了しました =====");
+            _dialogService.ShowInformation(
+                "選択した処理が正常に完了しました。",
+                "実行完了");
+        }
+        catch (OperationCanceledException)
+        {
+            CurrentStep = "キャンセル";
+            AppendLog("[WARN] 実行をキャンセルしました。");
+        }
+        catch (Exception ex)
+        {
+            CurrentStep = "失敗";
+            AppendLog($"[NG] {ex.Message}");
+            _dialogService.ShowError(ex.Message, "実行エラー");
+        }
+        finally
+        {
+            _cancellationTokenSource?.Dispose();
+            _cancellationTokenSource = null;
+            SetRunningState(false);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    private async Task RunAllAsync()
+    {
+        var confirmed = _dialogService.ShowWarningConfirmation(
+            BuildExecutionConfirmation(StepOrder),
+            "全処理の実行確認");
+
+        if (!confirmed) return;
+
+        await RunCliAsync(["--all"], "すべての処理");
+    }
+
+    [RelayCommand(CanExecute = nameof(IsRunning))]
+    private void Cancel()
+    {
+        if (_cancellationTokenSource is null) return;
+
+        var confirmed = _dialogService.ShowWarningConfirmation(
+            "実行中の処理をキャンセルしますか？",
+            "キャンセル確認");
+
+        if (!confirmed) return;
+
+        AppendLog("[WARN] キャンセルを要求しました。");
+        _cancellationTokenSource.Cancel();
+
+        if (_runningProcess is not null)
+        {
+            TryKillProcess(_runningProcess);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(IsNotRunning))]
+    public void ReloadSettings()
+    {
+        try
+        {
+            if (!File.Exists(_executablePath))
+            {
+                throw new FileNotFoundException("Release版CLIが見つかりません。", _executablePath);
+            }
+
+            if (!File.Exists(_configPath))
+            {
+                throw new FileNotFoundException("config.yamlが見つかりません。", _configPath);
+            }
+
+            var dryRunText = _configFileService.ReadScalar(_configPath, "system", "dry_run");
+            var targetMonthRaw = _configFileService.ReadScalar(_configPath, "system", "target_month");
+
+            if (!bool.TryParse(dryRunText, out var dryRun))
+            {
+                throw new InvalidDataException("system.dry_run は true または false を指定してください。");
+            }
+
+            TargetMonth = FormatTargetMonth(targetMonthRaw);
+            ExecutionModeText = dryRun ? "テスト実行" : "本番実行";
+            HasConfigurationError = false;
+            AppendLog("[OK] 設定を読み込みました。");
+        }
+        catch (Exception ex)
+        {
+            HasConfigurationError = true;
+            TargetMonth = "取得失敗";
+            ExecutionModeText = "設定エラー";
+            AppendLog($"[NG] {ex.Message}");
+            _dialogService.ShowError(ex.Message, "設定読み込みエラー");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(IsNotRunning))]
+    private void ClearLog()
+    {
+        LogText = string.Empty;
+    }
+
+    [RelayCommand]
+    private void OpenLogFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(_logDirectory);
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = $"\"{_logDirectory}\"",
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex)
+        {
+            _dialogService.ShowError(ex.Message, "ログフォルダーを開けません");
+        }
+    }
+
+    #endregion
+
+    #region Private Execution Helpers
+
+    private async Task RunCliAsync(IReadOnlyList<string> arguments, string displayName)
+    {
+        SetRunningState(true);
+        _cancellationTokenSource = new CancellationTokenSource();
+
+        try
+        {
+            var exitCode = await RunSingleProcessAsync(arguments, displayName, _cancellationTokenSource.Token);
+            if (exitCode != 0)
+            {
+                throw new InvalidOperationException($"{displayName}が失敗しました。終了コード: {exitCode}");
+            }
+
+            CurrentStep = "正常終了";
+            AppendLog("===== [OK] 実行が完了しました =====");
+            _dialogService.ShowInformation($"{displayName}が正常に完了しました。", "実行完了");
+        }
+        catch (OperationCanceledException)
+        {
+            CurrentStep = "キャンセル";
+            AppendLog("[WARN] 実行をキャンセルしました。");
+        }
+        catch (Exception ex)
+        {
+            CurrentStep = "失敗";
+            AppendLog($"[NG] {ex.Message}");
+            _dialogService.ShowError(ex.Message, "実行エラー");
+        }
+        finally
+        {
+            _cancellationTokenSource?.Dispose();
+            _cancellationTokenSource = null;
+            SetRunningState(false);
+        }
+    }
+
+    private async Task<int> RunSingleProcessAsync(IReadOnlyList<string> arguments, string displayName, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(_executablePath))
+        {
+            throw new FileNotFoundException("Release版CLIが見つかりません。", _executablePath);
+        }
+
+        CurrentStep = $"実行中: {displayName}";
+        AppendLog(string.Empty);
+        AppendLog($"===== 実行開始: {displayName} =====");
+
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = _executablePath,
+            WorkingDirectory = _publishDirectory,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+
+        foreach (var argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+        startInfo.ArgumentList.Add("--config");
+        startInfo.ArgumentList.Add(_configPath);
+        startInfo.ArgumentList.Add("--log-directory");
+        startInfo.ArgumentList.Add(_logDirectory);
+        startInfo.ArgumentList.Add("--env");
+        startInfo.ArgumentList.Add(_envFilePath);
+
+        using var process = new Process
+        {
+            StartInfo = startInfo,
+            EnableRaisingEvents = true,
+        };
+
+        _runningProcess = process;
+        process.OutputDataReceived += (_, e) => { if (e.Data is not null) AppendLog(e.Data); };
+        process.ErrorDataReceived += (_, e) => { if (e.Data is not null) AppendLog(e.Data); };
+
+        try
+        {
+            if (!process.Start())
+            {
+                throw new InvalidOperationException("CLIを起動できませんでした。");
+            }
+
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+
+            try
+            {
+                await process.WaitForExitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                TryKillProcess(process);
+                throw;
+            }
+
+            return process.ExitCode;
+        }
+        finally
+        {
+            if (ReferenceEquals(_runningProcess, process))
+            {
+                _runningProcess = null;
+            }
+        }
+    }
+
+    private List<string> GetSelectedSteps()
+    {
+        var list = new List<string>();
+        if (IsConfluenceDownloadSelected) list.Add("ConfluenceDownload");
+        if (IsExcelMacroSelected) list.Add("ExcelMacro");
+        if (IsWebAttendanceDownloadSelected) list.Add("WebAttendanceDownload");
+        if (IsWorkingTimeCheckerSelected) list.Add("WorkingTimeChecker");
+        if (IsCopyConfluenceSelected) list.Add("CopyConfluence");
+        if (IsPostRocketChatSelected) list.Add("PostRocketChat");
+        return list;
+    }
+
+    private string BuildExecutionConfirmation(IEnumerable<string> steps)
+    {
+        var stepText = string.Join(Environment.NewLine, steps.Select(s => "・" + GetStepDisplayName(s)));
+        return $"次の処理を実行します。{Environment.NewLine}{Environment.NewLine}{stepText}{Environment.NewLine}{Environment.NewLine}実行モード: {ExecutionModeText}{Environment.NewLine}{Environment.NewLine}よろしいですか？";
+    }
+
+    private static string GetStepDisplayName(string step) => step switch
+    {
+        "ConfluenceDownload" => "Confluence添付ファイル取得",
+        "ExcelMacro" => "工数表集計（C#）",
+        "WebAttendanceDownload" => "Web勤怠取得",
+        "WorkingTimeChecker" => "工数・勤怠比較",
+        "CopyConfluence" => "Confluenceコピー",
+        "PostRocketChat" => "Rocket.Chat通知",
+        _ => step,
+    };
+
+    private void SetRunningState(bool running)
+    {
+        IsRunning = running;
+        if (!running && CurrentStep.StartsWith("実行中:", StringComparison.Ordinal))
+        {
+            CurrentStep = "待機中";
+        }
+    }
+
+    private void AppendLog(string message)
+    {
+        var timestamp = DateTime.Now.ToString("HH:mm:ss");
+        Application.Current?.Dispatcher?.Invoke(() =>
+        {
+            LogText += $"[{timestamp}] {message}{Environment.NewLine}";
+        });
+    }
+
+    public void CleanupOnExit()
+    {
+        _cancellationTokenSource?.Cancel();
+        if (_runningProcess is not null)
+        {
+            TryKillProcess(_runningProcess);
+        }
+    }
+
+    private static void TryKillProcess(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+        }
+        catch (InvalidOperationException) { }
+        catch (System.ComponentModel.Win32Exception) { }
+    }
+
+    private static string FormatTargetMonth(string? targetMonth)
+    {
+        if (string.IsNullOrWhiteSpace(targetMonth) || string.Equals(targetMonth, "auto", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"{DateTime.Now.Year}年{DateTime.Now.Month:00}月 （自動）";
+        }
+
+        var acceptedFormats = new[] { "yyyy-MM", "yyyy-M", "yyyy/MM", "yyyy/M" };
+        if (DateTime.TryParseExact(targetMonth, acceptedFormats, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var parsedMonth))
+        {
+            return $"{parsedMonth.Year}年{parsedMonth.Month:00}月";
+        }
+        throw new InvalidDataException("system.target_month は YYYY/MM、YYYY-MM、または auto の形式で指定してください。");
+    }
+
+    #endregion
 }

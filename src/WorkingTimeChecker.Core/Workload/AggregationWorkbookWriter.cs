@@ -92,9 +92,9 @@ public sealed class AggregationWorkbookWriter
             workbookPart
         );
 
-        workWorksheetPart.Worksheet.Save();
-        overtimeWorksheetPart.Worksheet.Save();
-        workbookPart.Workbook.Save();
+        workWorksheetPart.Worksheet?.Save();
+        overtimeWorksheetPart.Worksheet?.Save();
+        workbookPart.Workbook?.Save();
     }
 
     private static void ValidateArguments(
@@ -459,7 +459,7 @@ public sealed class AggregationWorkbookWriter
         int keyColumn)
     {
         var sheetData =
-            worksheetPart.Worksheet
+            worksheetPart.Worksheet?
                 .GetFirstChild<SheetData>();
 
         if (sheetData is null)
@@ -527,7 +527,7 @@ public sealed class AggregationWorkbookWriter
     {
         var calculationProperties =
             workbookPart
-                .Workbook
+                .Workbook?
                 .CalculationProperties;
 
         if (calculationProperties is null)
@@ -536,7 +536,7 @@ public sealed class AggregationWorkbookWriter
                 new CalculationProperties();
 
             workbookPart
-                .Workbook
+                .Workbook?
                 .Append(
                     calculationProperties
                 );
