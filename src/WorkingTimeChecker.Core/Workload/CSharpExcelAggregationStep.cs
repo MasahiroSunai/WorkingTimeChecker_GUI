@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using WorkingTimeChecker.Core.Configuration;
 
 namespace WorkingTimeChecker.Core.Workload;
@@ -278,23 +277,81 @@ public sealed class CSharpExcelAggregationStep
                 "が設定されていません。");
         }
 
-        var targetMonth =
+        var targetMonthText =
             _configFileService.ReadScalar(
                 configPath,
                 "system",
                 TargetMonthSetting);
 
-        if (!string.IsNullOrWhiteSpace(
-                targetMonth))
-        {
-            aggregatePath =
-                aggregatePath.Replace(
+        var targetMonth =
+            ResolveTargetMonth(
+                targetMonthText);
+
+        var expandedPath =
+            aggregatePath
+                .Replace(
+                    "{YYYY}",
+                    targetMonth.ToString("yyyy"),
+                    StringComparison.Ordinal)
+                .Replace(
+                    "{YY}",
+                    targetMonth.ToString("yy"),
+                    StringComparison.Ordinal)
+                .Replace(
+                    "{MM}",
+                    targetMonth.ToString("MM"),
+                    StringComparison.Ordinal)
+                .Replace(
+                    "{M}",
+                    targetMonth.Month.ToString(),
+                    StringComparison.Ordinal)
+                .Replace(
                     "{target_month}",
-                    targetMonth,
+                    targetMonth.ToString("yyyy-MM"),
                     StringComparison.Ordinal);
+
+        return Path.GetFullPath(expandedPath);
+    }
+
+    private static DateTime ResolveTargetMonth(string? targetMonthText)
+    {
+        if (string.IsNullOrWhiteSpace(targetMonthText) ||
+            string.Equals(targetMonthText, "auto", StringComparison.OrdinalIgnoreCase))
+        {
+            var now = DateTime.Now;
+
+            return new DateTime(
+                now.Year,
+                now.Month,
+                1);
         }
 
-        return Path.GetFullPath(
-            aggregatePath);
+        var acceptedFormats =
+            new[]
+            {
+                "yyyy-MM",
+                "yyyy-M",
+                "yyyy/MM",
+                "yyyy/M",
+            };
+
+        if (DateTime.TryParseExact(
+                targetMonthText,
+                acceptedFormats,
+                System.Globalization
+                    .CultureInfo
+                    .InvariantCulture,
+                System.Globalization
+                    .DateTimeStyles
+                    .None,
+                out var targetMonth))
+        {
+            return new DateTime(
+                targetMonth.Year,
+                targetMonth.Month,
+                1);
+        }
+
+        throw new InvalidDataException("config.yamlのsystem.target_monthは、YYYY-MM、YYYY/MM、またはautoを指定してください。");
     }
 }

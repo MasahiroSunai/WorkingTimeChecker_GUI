@@ -136,7 +136,7 @@ def read_working_load(file_path: str, sheet_name: str = "工数一覧表"):
         raise
 
 
-def read_web_attendance(file_path: str):
+def read_web_attendance(file_path: str, vars: dict):
     """Web勤怠をCSVファイルから読み込む。"""
     try:
         temp_last_day = {}
@@ -148,11 +148,21 @@ def read_web_attendance(file_path: str):
                     logger.warning("社員番号が空のWeb勤怠データを除外します")
                     continue
 
+                day_str = row["勤務日"]
+                if not day_str or pd.isna(day_str):
+                    logger.warning(
+                        f"社員番号 {employee_id} のWeb勤怠データで勤務日が空のため除外します"
+                    )
+                    continue
+
+                if f"{vars['YYYY']}/{vars['MM']}" not in day_str:
+                    continue
+
                 employee_name = row["社員名称: 社員名"].strip()
 
                 dicEmployeeName.setdefault(employee_id, employee_name)
                 work_name = row["ワーク番号: ワーク名"].strip()
-                day = int(row["勤務日"].split("/")[2])
+                day = int(day_str.split("/")[2])
                 work_time = float(row["時間・分"]) / 60
 
                 temp_last_day[employee_id] = max(
@@ -631,7 +641,7 @@ def main():
         read_check_member(member_file)
         read_working_map(workmap_file)
         read_working_load(workload_file)
-        read_web_attendance(web_attendance_file)
+        read_web_attendance(web_attendance_file, vars)
 
         check_work_load_to_web_attendance()
         check_web_attendance_to_work_load()
