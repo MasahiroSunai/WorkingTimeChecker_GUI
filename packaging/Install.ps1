@@ -36,6 +36,10 @@ $applicationDataDirectory = Join-Path `
     $env:LOCALAPPDATA `
     "PERSOL_CROSS_TECHNOLOGY\WorkingTimeChecker"
 
+$legacyApplicationDataDirectory = Join-Path `
+    $env:LOCALAPPDATA `
+    "WorkingTimeChecker"
+
 $applicationDirectory = Join-Path `
     $applicationDataDirectory `
     "Application"
@@ -226,9 +230,27 @@ Assert-FileExists `
     -DisplayName "config.example.yaml"
 
 Get-Process `
-    -Name "WorkingTimeChecker.Gui" `
+    -Name "WorkingTimeChecker.Gui",
+          "WorkingTimeChecker.Cli",
+          "WorkingTimeChecker.Runner" `
     -ErrorAction SilentlyContinue |
-Stop-Process -Force
+Stop-Process `
+    -Force `
+    -ErrorAction SilentlyContinue
+
+if (Test-Path -LiteralPath $legacyApplicationDataDirectory) {
+    Write-Host ">> 旧Runtimeフォルダーを削除します"
+
+    Remove-Item `
+        -LiteralPath $legacyApplicationDataDirectory `
+        -Recurse `
+        -Force
+
+    Write-Host (
+        "[OK] 旧Runtimeフォルダーを削除しました: " +
+        $legacyApplicationDataDirectory
+    )
+}
 
 Write-Host ">> インストール先を作成します"
 

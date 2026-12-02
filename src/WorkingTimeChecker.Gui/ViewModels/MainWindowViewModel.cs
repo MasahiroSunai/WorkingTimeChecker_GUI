@@ -1,11 +1,12 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Windows;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using WorkingTimeChecker.Core.Application;
 using WorkingTimeChecker.Core.Configuration;
+using WorkingTimeChecker.Core.Salesforce;
 using WorkingTimeChecker.Gui.Services;
 
 namespace WorkingTimeChecker.Gui.ViewModels;
@@ -22,6 +23,8 @@ public partial class MainWindowViewModel : ObservableObject
     ];
 
     private readonly ConfigFileService _configFileService = new();
+    private readonly SalesforceCliValidationService _salesforceCliValidationService =
+        new();
     private readonly IDialogService _dialogService;
     private CancellationTokenSource? _cancellationTokenSource;
     private Process? _runningProcess;
@@ -142,7 +145,56 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanRun))]
     private async Task ValidateAsync()
     {
-        await RunCliAsync(["--only", "ExcelMacro", "--validate"], "設定検証");
+        SetRunningState(true);
+
+        _cancellationTokenSource = new CancellationTokenSource();
+
+        try
+        {
+            AppendLog("===== 設定検証開始 =====");
+
+            var excelExitCode =
+                await RunSingleProcessAsync(
+                    [
+                        "--only",
+                        "ExcelMacro",
+                        "--validate",
+                    ],
+                    "Excel設定検証",
+                    _cancellationTokenSource.Token);
+
+            if (excelExitCode != 0)
+            {
+                throw new InvalidOperationException($"Excel設定検証が失敗しました。終了コード: {excelExitCode}");
+            }
+
+            _cancellationTokenSource.Token.ThrowIfCancellationRequested();
+
+            CurrentStep = "検証中: Salesforce";
+
+            await _salesforceCliValidationService.ValidateAsync(_configPath, AppendLog, _cancellationTokenSource.Token);
+
+            CurrentStep = "正常終了";
+            AppendLog("===== [OK] 設定検証が完了しました =====");
+            _dialogService.ShowInformation("Excel設定とSalesforce接続を確認しました。", "設定検証完了");
+        }
+        catch (OperationCanceledException)
+        {
+            CurrentStep = "キャンセル";
+            AppendLog("[WARN] 設定検証をキャンセルしました。");
+        }
+        catch (Exception exception)
+        {
+            CurrentStep = "失敗";
+            AppendLog($"[NG] {exception.Message}");
+            _dialogService.ShowError(exception.Message, "設定検証エラー");
+        }
+        finally
+        {
+            _cancellationTokenSource?.Dispose();
+            _cancellationTokenSource = null;
+            SetRunningState(false);
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanRun))]

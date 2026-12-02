@@ -25,12 +25,17 @@ confluence:
     # geniie 側は証明書不要
 
 # ======================
-# Apps (Web勤怠)
+# Salesforce (Web勤怠)
 # ======================
-apps:
-  base_url: https://appsfs.example.com
-  filter_id: YOUR_FILTER_ID
-  csv_suffix: "?csvsetup=1"
+salesforce:
+  # sf org login で設定したターゲットOrgのエイリアスまたはユーザー名
+  target_org: 'attendance-org'
+  # ログインURL
+  instance_url: 'https://your-domain.my.salesforce.com'
+  # ダウンロード対象のレポートID (15桁または18桁)
+  report_id: "00Oxxxxxxxxxxxxxxx"
+  # CLI実行タイムアウト（秒）
+  timeout_seconds: 120
 
 # ======================
 # File / Path
@@ -65,25 +70,3 @@ excel:
   macros:
     - "工数管理表読み込み"
     # - "工数表_読み込み.工数管理表読み込み"  # 必要に応じて追加
-
-# ======================
-# Selenium　(Apps操作用)
-# ======================
-# Web勤怠画面の構造に依存する要素定義
-# 画面変更があった場合は、コードではなくここを修正する
-selenium:
-  login:
-    username_input: "//input[@id='username']"
-    password_input: "//input[@id='password']"
-    login_button: "//input[@value='ログイン']"
-
-  totp:
-    input: "//input[@id='tc']"
-    submit_button: "//input[@value=' 検証 ']"
-
-  export:
-    encoding_select: "//select[@id='enc']"
-    encoding_value: "MS932"
-    format_select: "//select[@id='xf']"
-    format_value: "localecsv"
-    export_button: "//input[@value='エクスポート']"

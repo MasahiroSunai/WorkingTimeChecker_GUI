@@ -53,13 +53,6 @@ public sealed class ConfigValidationService
 
         ValidateAbsoluteUri(
             configFilePath,
-            "apps",
-            "base_url",
-            "Web勤怠URL",
-            errors);
-
-        ValidateAbsoluteUri(
-            configFilePath,
             "rocketchat",
             "url",
             "Rocket.Chat URL",

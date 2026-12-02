@@ -14,6 +14,10 @@ $applicationDataDirectory = Join-Path `
     $env:LOCALAPPDATA `
     "PERSOL_CROSS_TECHNOLOGY\WorkingTimeChecker"
 
+$legacyApplicationDataDirectory = Join-Path `
+    $env:LOCALAPPDATA `
+    "WorkingTimeChecker"
+
 $applicationDirectory = Join-Path `
     $applicationDataDirectory `
     "Application"
@@ -135,6 +139,12 @@ if ($RemoveUserData) {
     if (Test-Path -LiteralPath $applicationDataDirectory) {
         Remove-Item `
             -LiteralPath $applicationDataDirectory `
+            -Recurse `
+            -Force
+    }
+    if (Test-Path -LiteralPath $legacyApplicationDataDirectory) {
+        Remove-Item `
+            -LiteralPath $legacyApplicationDataDirectory `
             -Recurse `
             -Force
     }

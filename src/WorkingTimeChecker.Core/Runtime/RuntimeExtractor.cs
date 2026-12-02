@@ -1,5 +1,6 @@
 using System.IO.Compression;
-using System.Reflection;
+using System.Security.Cryptography;
+using WorkingTimeChecker.Core.Application;
 
 namespace WorkingTimeChecker.Core.Runtime;
 
@@ -8,36 +9,28 @@ public sealed class RuntimeExtractor
     private const string PythonScriptsResourceName =
         "WorkingTimeChecker.Resources.python-scripts.zip";
 
-    private const string RuntimeVersion =
-        "1.0.0";
-
     public string EnsurePythonScriptsExtracted(
         Action<string> writeLog)
     {
-        var localAppData =
-            Environment.GetFolderPath(
-                Environment.SpecialFolder.LocalApplicationData
-            );
+        var runtimeDirectory =
+            ApplicationPaths.RuntimeDirectory;
 
-        var runtimeDirectory = Path.Combine(
-            localAppData,
-            "WorkingTimeChecker",
-            "runtime"
-        );
+        var scriptsDirectory =
+            Path.Combine(
+                runtimeDirectory,
+                "Scripts");
 
-        var scriptsDirectory = Path.Combine(
-            runtimeDirectory,
-            "scripts"
-        );
+        var versionFilePath =
+            Path.Combine(
+                runtimeDirectory,
+                ".scripts-hash");
 
-        var versionFilePath = Path.Combine(
-            runtimeDirectory,
-            ".scripts-version"
-        );
+        var embeddedScriptsHash = GetEmbeddedScriptsHash();
 
         if (IsCurrentVersionInstalled(
                 scriptsDirectory,
-                versionFilePath))
+                versionFilePath,
+                embeddedScriptsHash))
         {
             writeLog(
                 "[OK] 展開済みPythonスクリプトを使用します: " +
@@ -93,8 +86,7 @@ public sealed class RuntimeExtractor
 
             File.WriteAllText(
                 versionFilePath,
-                RuntimeVersion
-            );
+                embeddedScriptsHash);
         }
         catch
         {
@@ -119,33 +111,63 @@ public sealed class RuntimeExtractor
 
     private static bool IsCurrentVersionInstalled(
         string scriptsDirectory,
-        string versionFilePath)
+        string hashFilePath,
+        string expectedHash)
     {
-        if (!Directory.Exists(scriptsDirectory) ||
-            !File.Exists(versionFilePath))
+        if (!Directory.Exists(
+                scriptsDirectory) ||
+            !File.Exists(
+                hashFilePath))
         {
             return false;
         }
 
-        var installedVersion =
-            File.ReadAllText(versionFilePath).Trim();
+        var installedHash =
+            File.ReadAllText(
+                hashFilePath)
+            .Trim();
 
-        if (!installedVersion.Equals(
-                RuntimeVersion,
-                StringComparison.Ordinal))
+        if (!string.Equals(
+                installedHash,
+                expectedHash,
+                StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
         try
         {
-            ValidateExtractedFiles(scriptsDirectory);
+            ValidateExtractedFiles(
+                scriptsDirectory);
+
             return true;
         }
         catch
         {
             return false;
         }
+    }
+
+    private static string GetEmbeddedScriptsHash()
+    {
+        var assembly =
+            typeof(RuntimeExtractor).Assembly;
+
+        using var resourceStream =
+            assembly.GetManifestResourceStream(
+                PythonScriptsResourceName)
+            ?? throw new InvalidOperationException(
+                "組み込みPythonスクリプトが見つかりません。");
+
+        using var sha256 =
+            SHA256.Create();
+
+        var hash =
+            sha256.ComputeHash(
+                resourceStream);
+
+        return Convert.ToHexString(
+            hash);
     }
 
     private static void ExtractResourceToDirectory(

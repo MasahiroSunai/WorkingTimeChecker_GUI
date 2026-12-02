@@ -1,207 +1,231 @@
-#!/usr/bin/env python
 # -*- coding: utf-8 -*-
+"""
+WebAttendanceDownload.py
 
-import utils.totp as totp
-import os
-import sys
-import glob
-from datetime import datetime
-import time
-import shutil
+Salesforce CLI を使用してWeb勤怠レポートを取得し、CSVファイルへ保存します。
+"""
+
 import argparse
-import selenium.webdriver as webdriver
-from selenium.webdriver.common.by import By
-from selenium.webdriver.chrome.options import Options
-from selenium.webdriver.chrome.service import Service
-from selenium.webdriver.support.select import Select
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
+import csv
+import json
+import os
+import shutil
+import subprocess
+import sys
+from datetime import datetime
 from utils.config_loader import load_config
-from utils.month_utils import resolve_target_month
-from utils.path_utils import expand_path
 from utils.logger_utils import setup_logger
 
 logger = setup_logger("WebAttendanceDownload")
 
-def get_base_path() -> str:
-    # PyInstallerで実行されているかどうかをチェック
-    if getattr(sys, "frozen", False):
-        # EXEの実行ファイルのパスを取得
-        return os.path.dirname(sys.executable)
-    else:
-        # スクリプトの実行ファイルのパスを取得
-        return os.path.dirname(os.path.abspath(__file__))
 
-def wait_for_download(tmp_download_dir: str, timeout_second: int = 60) -> str:
-    """ダウンロード完了まで待機し、ファイルパスを返す"""
-    for i in range(timeout_second + 1):
-        files = glob.glob(f'{tmp_download_dir}\\*')
+def run_sf_command(cmd_args: list[str], timeout: int = 60) -> dict:
+    """
+    Salesforce CLI コマンドを実行し、JSON出力をパースして返します。
+    """
+    sf_command = (
+        shutil.which("sf.cmd")
+        or shutil.which("sf.exe")
+        or shutil.which("sf")
+    )
 
-        valid_files = [
-            f for f in files
-            if os.path.splitext(f)[1].lower() not in ('.crdownload', '.tmp')
-        ]
+    if not sf_command:
+        raise FileNotFoundError(
+            "Salesforce CLIが見つかりません。"
+            "sf CLIをインストールし、PATHを設定してください。"
+        )
 
-        if len(valid_files) == 1:
-            time.sleep(1)  # 完了直前対策
-            return valid_files[0]
-
-        if len(valid_files) > 1:
-            raise RuntimeError(
-                f"想定外のダウンロードファイル数: {valid_files}"
-            )
-
-        if i >= timeout_second:
-            raise RuntimeError("ダウンロードに失敗しました。")
-
-        time.sleep(1)
-
-    raise RuntimeError("ダウンロードに失敗しました。")
-
-def download_attendance(config, username, password, secret_key):
-    # Initialize TOTP
-    totp_generator = totp.Totp(secret_key)
-
-    tmp_download_dir = os.path.join(get_base_path(), 'Download', datetime.now().strftime('%Y%m%d_%H%M%S'))
-    download_dir = os.path.join(get_base_path(), 'Download')
-    os.makedirs(tmp_download_dir, exist_ok=True)
-
-    # ------ ChromeDriver のオプション ------
-    service = Service()
-    service.creation_flags = 0x08000000  # ヘッドレスモードで DevTools listening on ws:~~ を表示させない
-    options = Options()
-    options.add_argument("--headless=new")  # ヘッドレスモードで起動する
-    prefs = {
-        "credentials_enable_service": False,  # パスワード保存のポップアップを無効
-        "savefile.default_directory": tmp_download_dir,  # ダイアログ(名前を付けて保存)の初期ディレクトリを指定
-        "download.default_directory": tmp_download_dir,  # ダウンロード先を指定
-        "download_bubble.partial_view_enabled": False,  # ダウンロードが完了したときの通知(吹き出し/下部表示)を無効にする
-        "plugins.always_open_pdf_externally": True,  # Chromeの内部PDFビューアを使わない(URLにアクセスすると直接ダウンロードされる)
-        "download.prompt_for_download": False,
-        "download.directory_upgrade": True
-    }
-    options.add_experimental_option("prefs", prefs)
-
-    # ------ ChromeDriver の起動 ------
-    driver = webdriver.Chrome(service=service, options=options)
-
-    url = f'{config["apps"]["base_url"]}/{config["apps"]["filter_id"]}{config["apps"]["csv_suffix"]}'
-    sel = config["selenium"]
+    full_cmd = [sf_command] + cmd_args + ["--json"]
+    logger.info(f"CLI実行: {' '.join(full_cmd)}")
 
     try:
-        # Navigate to the login page
-        driver.get(url)
-
-        driver.find_element(By.XPATH, sel["login"]["username_input"]).send_keys(username)
-        driver.find_element(By.XPATH, sel["login"]["login_button"]).click()
-
-        WebDriverWait(driver, 20).until(
-            EC.presence_of_element_located(
-                (By.XPATH, sel["login"]["password_input"])
-            )
+        result = subprocess.run(
+            full_cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            shell=False,
         )
-
-        driver.find_element(By.XPATH, sel["login"]["password_input"]).send_keys(password)
-        driver.find_element(By.XPATH, sel["login"]["login_button"]).click()
-
-        # Wait for the page to load
-        WebDriverWait(driver, 20).until(
-            EC.presence_of_element_located(
-                (By.XPATH, sel["totp"]["input"])
-            )
-        )
-
-        # Find the TOTP field and enter the generated TOTP code
-        totp_code = totp_generator.generate_totp()
-        driver.find_element(By.XPATH, sel["totp"]["input"]).send_keys(totp_code)
-
-        # Submit the form
-        driver.find_element(By.XPATH, sel["totp"]["submit_button"]).click()
-
-        # Wait for the page to load and download attendance
-        WebDriverWait(driver, 20).until(
-            EC.presence_of_element_located(
-                (By.XPATH, sel["export"]["encoding_select"])
-            )
-        )
-
-        logger.info(f"Current URL: {driver.current_url}")
-        logger.info(f"Page Title: {driver.title}")
-
-        Select(driver.find_element(By.XPATH, sel["export"]["encoding_select"])).select_by_value(sel["export"]["encoding_value"])
-        Select(driver.find_element(By.XPATH, sel["export"]["format_select"])).select_by_value(sel["export"]["format_value"])
-
-        WebDriverWait(driver, 20).until(
-            EC.element_to_be_clickable(
-                (By.XPATH, sel["export"]["export_button"])
-            )
-        )
-        driver.find_element(By.XPATH, sel["export"]["export_button"]).click()
-
-        download_file = wait_for_download(tmp_download_dir)
-
-        if not os.path.exists(download_file):
-            raise FileNotFoundError(f"ダウンロードファイルが存在しません: {download_file}")
-
-        filePath = shutil.move(download_file, os.path.join(download_dir, os.path.basename(download_file)))
-        return filePath
+    except subprocess.TimeoutExpired:
+        raise TimeoutError(f"Salesforce CLI コマンドがタイムアウトしました ({timeout}秒)")
     except Exception as e:
-        try:
-            screenshot = os.path.join(
-                get_base_path(),
-                "logs",
-                f"WebAttendanceError_{datetime.now():%Y%m%d_%H%M%S}.png"
+        raise RuntimeError(f"Salesforce CLI の起動に失敗しました: {e}")
+
+    if not result.stdout:
+        error_msg = result.stderr.strip() if result.stderr else "出力がありません。"
+        raise RuntimeError(f"CLI実行エラー: {error_msg}")
+
+    try:
+        data = json.loads(result.stdout)
+    except json.JSONDecodeError as error:
+        raise ValueError(
+            "CLI出力のJSONパースに失敗しました: "
+            f"{result.stdout[:500]}"
+        ) from error
+
+    cli_status = data.get("status")
+    api_result = data.get("result") or {}
+    http_status = api_result.get("statusCode")
+
+    if cli_status not in (None, 0) or (
+        isinstance(http_status, int)
+        and http_status >= 400
+    ):
+        error_body = api_result.get("body")
+        message = data.get("message")
+
+        if error_body:
+            message = json.dumps(
+                error_body,
+                ensure_ascii=False,
             )
 
-            driver.save_screenshot(screenshot)
+        if not message:
+            message = (
+                result.stderr.strip()
+                if result.stderr
+                else "不明なエラー"
+            )
 
-            logger.error(f"Screenshot saved: {screenshot}")
-            logger.error(f"Current URL: {driver.current_url}")
-            logger.error(f"Page Title: {driver.title}")
+        raise RuntimeError(
+            "Salesforce CLI/APIエラー: "
+            f"cliStatus={cli_status}, "
+            f"httpStatus={http_status}, "
+            f"details={message}"
+        )
 
-        except Exception:
-            pass
+    return data
 
-        logger.error(f"Download dir files: {glob.glob(tmp_download_dir + '\\*')}")
-        logger.exception(f"エラーが発生しました: {e}")
-        raise
-    finally:
-        # Close the browser
-        if driver:
-            driver.quit()
-        if os.path.exists(tmp_download_dir):
-            logger.debug(f"tmp_download_dir cleanup: {tmp_download_dir}")
-            shutil.rmtree(tmp_download_dir)
+
+def download_report_data(target_org: str, report_id: str, timeout: int) -> dict:
+    """
+    Reports and Dashboards API を呼び出してレポートの実行結果を取得します。
+    """
+    endpoint = f"/services/data/v68.0/analytics/reports/{report_id}?includeDetails=true"
+    cmd_args = [
+        "api", "request", "rest", endpoint,
+        "--target-org", target_org,
+        "--method", "GET"
+    ]
+    response = run_sf_command(
+        cmd_args,
+        timeout=timeout,
+    )
+
+    api_result = response.get("result") or {}
+    response_body = api_result.get("body")
+
+    if response_body is None:
+        raise ValueError(
+            "Salesforce APIレスポンスにbodyがありません。"
+        )
+
+    if not isinstance(response_body, dict):
+        raise ValueError(
+            "SalesforceレポートAPIのbody形式が不正です: "
+            f"{type(response_body).__name__}"
+        )
+
+    return response_body
+
+
+def convert_report_json_to_csv(report_json: dict, output_csv_path: str, encoding: str = "utf-8-sig"):
+    """
+    Salesforce レポート API の JSON レスポンスをパースし、フラットな CSV ファイルとして出力します。
+    """
+    metadata = report_json.get("reportMetadata", {})
+    extended_metadata = report_json.get("reportExtendedMetadata", {})
+
+    # 列ヘッダー情報の取得
+    detail_columns = metadata.get("detailColumns", [])
+    column_info_map = extended_metadata.get("detailColumnInfo", {})
+
+    headers = [
+        column_info_map.get(col, {}).get("label", col)
+        for col in detail_columns
+    ]
+
+    # 行データの取得 (FactMap: 'T!T' はサマリーなしの表形式レポート)
+    fact_map = report_json.get("factMap", {})
+    rows_data = []
+
+    for key, fact in fact_map.items():
+        rows = fact.get("rows", [])
+        for r in rows:
+            data_cells = r.get("dataCells", [])
+            row_values = [cell.get("label", "") for cell in data_cells]
+            rows_data.append(row_values)
+
+    if not rows_data:
+        raise ValueError(
+            "Salesforceレポートの明細が0件です。"
+            "レポート条件と参照権限を確認してください。"
+    )
+
+    # 出力先ディレクトリの作成
+    os.makedirs(os.path.dirname(os.path.abspath(output_csv_path)), exist_ok=True)
+
+    with open(output_csv_path, mode="w", newline="", encoding=encoding) as f:
+        writer = csv.writer(f)
+        writer.writerow(headers)
+        writer.writerows(rows_data)
+
+    logger.info(f"[OK] レポートデータを保存しました: {output_csv_path} (行数: {len(rows_data)})")
+
 
 def main():
-    logger.info("WebAttendanceDownload start")
+    parser = argparse.ArgumentParser(description="Salesforce レポートダウンロード (CLI版)")
+    parser.add_argument("--config", required=True, help="config.yaml のパス")
+    args = parser.parse_args()
+
+    config = load_config(args.config)
+
+    salesforce_cfg = config.get("salesforce", {})
+    target_org = salesforce_cfg.get("target_org")
+    report_id = salesforce_cfg.get("report_id")
+    timeout = salesforce_cfg.get("timeout_seconds", 60)
+
+    if not target_org or not report_id:
+        logger.error("[NG] config.yaml に salesforce.target_org または salesforce.report_id が設定されていません。")
+        sys.exit(1)
+
+    # 出力ファイルパスの解決
+    output_path = config.get("paths", {}).get("web_attendance_file")
+    if not output_path:
+        logger.error("[NG] paths.web_attendance_file が未設定です。")
+        sys.exit(1)
+
+    # 年月プレースホルダーの展開
+    target_month = config.get("system", {}).get("target_month", "auto")
+    if target_month == "auto":
+        now = datetime.now()
+        yyyy = f"{now.year:04d}"
+        mm = f"{now.month:02d}"
+        yy = f"{now.year % 100:02d}"
+    else:
+        parsed = datetime.strptime(target_month.replace("/", "-"), "%Y-%m")
+        yyyy = f"{parsed.year:04d}"
+        mm = f"{parsed.month:02d}"
+        yy = f"{parsed.year % 100:02d}"
+
+    output_path = output_path.replace("{YYYY}", yyyy).replace("{MM}", mm).replace("{YY}", yy)
+
+    logger.info("===== Web勤怠データ取得 (Salesforce CLI) 開始 =====")
+    logger.info(f"Target Org: {target_org}")
+    logger.info(f"Report ID : {report_id}")
+    logger.info(f"Output CSV: {output_path}")
 
     try:
-        parser = argparse.ArgumentParser(description="AppsFSからWeb勤怠をダウンロード")
-        parser.add_argument("--config", default="config/config.yaml", help="config.yaml のパス")
-        args = parser.parse_args()
-        config = load_config(args.config)
-
-        username = os.environ.get("APPS_ID")
-        if not username:
-            raise RuntimeError("AppsFS ID not found")
-        password = os.environ.get("APPS_PASSWORD")
-        if not password:
-            raise RuntimeError("AppsFS Password not found")
-        secret_key = os.environ.get("APPS_TOTP_SECRET")
-        if not secret_key:
-            raise RuntimeError("TOTP Secret not found")
-        
-        vars = resolve_target_month(config)
-        csvPath = expand_path(config["paths"]["web_attendance_file"], vars)
-
-        shutil.move(download_attendance(config, username, password, secret_key), csvPath)
-        logger.info(f"Web勤怠を {csvPath} に保存しました")
-
+        report_json = download_report_data(target_org, report_id, timeout)
+        convert_report_json_to_csv(report_json, output_path, encoding="cp932")
+        logger.info("===== [OK] Web勤怠データ取得 正常終了 =====")
+        sys.exit(0)
     except Exception as e:
-        logger.exception(f"エラーが発生しました: {e}")
-        raise
+        logger.error(f"[NG] 取得処理に失敗しました: {e}")
+        sys.exit(1)
+
 
 if __name__ == "__main__":
     main()
-    

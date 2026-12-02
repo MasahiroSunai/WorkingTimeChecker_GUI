@@ -22,9 +22,6 @@ public static class CredentialNames
             "DNDEV_AWS_PASSWORD",
             "GENIIE_ID",
             "GENIIE_PASSWORD",
-            "APPS_ID",
-            "APPS_PASSWORD",
-            "APPS_TOTP_SECRET",
             "ROCKETCHAT_USER_ID",
             "ROCKETCHAT_TOKEN",
         ];

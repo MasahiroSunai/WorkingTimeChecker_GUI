@@ -1,9 +1,10 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using WorkingTimeChecker.Core.Application;
 using WorkingTimeChecker.Core.Configuration;
 using WorkingTimeChecker.Gui.Services;
@@ -22,6 +23,11 @@ public partial class SettingsWindowViewModel : ObservableObject
         "system.send_mail",
     };
 
+    private static readonly HashSet<string> IntegerKeys = new(StringComparer.Ordinal)
+    {
+        "salesforce.timeout_seconds",
+    };
+
     private static readonly Dictionary<string, string> DisplayLabels = new(StringComparer.Ordinal)
     {
         ["system.encoding"] = "文字コード",
@@ -37,9 +43,10 @@ public partial class SettingsWindowViewModel : ObservableObject
         ["confluence.geniie.url"] = "geniie URL",
         ["confluence.geniie.download_page_id"] = "geniie 取得ページID",
         ["confluence.geniie.upload_page_id"] = "geniie 更新ページID",
-        ["apps.base_url"] = "Web勤怠 URL",
-        ["apps.filter_id"] = "レポートID",
-        ["apps.csv_suffix"] = "CSVファイル名末尾",
+        ["salesforce.target_org"] = "Salesforce接続先エイリアス",
+        ["salesforce.instance_url"] = "SalesforceログインURL",
+        ["salesforce.report_id"] = "SalesforceレポートID",
+        ["salesforce.timeout_seconds"] = "Salesforceタイムアウト秒",
         ["paths.workload_download_dir"] = "工数表ダウンロード先",
         ["paths.workload_aggregate_file"] = "工数集計ファイル",
         ["paths.web_attendance_file"] = "Web勤怠CSV",
@@ -47,16 +54,6 @@ public partial class SettingsWindowViewModel : ObservableObject
         ["paths.work_map_file"] = "工数マッピングファイル",
         ["rocketchat.url"] = "Rocket.Chat URL",
         ["rocketchat.room"] = "通知先ルーム",
-        ["selenium.login.username_input"] = "ユーザーID入力欄",
-        ["selenium.login.password_input"] = "パスワード入力欄",
-        ["selenium.login.login_button"] = "ログインボタン",
-        ["selenium.totp.input"] = "TOTP入力欄",
-        ["selenium.totp.submit_button"] = "TOTP送信ボタン",
-        ["selenium.export.encoding_select"] = "文字コード選択欄",
-        ["selenium.export.encoding_value"] = "文字コード選択値",
-        ["selenium.export.format_select"] = "形式選択欄",
-        ["selenium.export.format_value"] = "形式選択値",
-        ["selenium.export.export_button"] = "エクスポートボタン",
     };
 
     private readonly string _configPath;
@@ -71,13 +68,22 @@ public partial class SettingsWindowViewModel : ObservableObject
     public ObservableCollection<SettingItemViewModel> PathsSettings { get; } = [];
     public ObservableCollection<SettingItemViewModel> ConfluenceSettings { get; } = [];
     public ObservableCollection<SettingItemViewModel> ServiceSettings { get; } = [];
-    public ObservableCollection<SettingItemViewModel> SeleniumSettings { get; } = [];
+
+    [ObservableProperty]
+    private string salesforceStatusText = "未確認";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(
+        nameof(CanRunSalesforceOperation))]
+    private bool isSalesforceOperationRunning;
 
     [ObservableProperty]
     private string messageText = string.Empty;
 
     [ObservableProperty]
     private bool canSave = true;
+
+    public bool CanRunSalesforceOperation => !IsSalesforceOperationRunning;
 
     public bool SettingsSaved { get; private set; }
     public event Action? CloseRequested;
@@ -105,6 +111,115 @@ public partial class SettingsWindowViewModel : ObservableObject
             CanSave = false;
             MessageText = "設定を読み込めませんでした。";
             _dialogService.ShowError(ex.Message, "設定読み込みエラー");
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRunSalesforceOperation))]
+    private async Task CheckSalesforceConnectionAsync()
+    {
+        if (!_itemMap.TryGetValue("salesforce.target_org", out var targetOrgItem))
+        {
+            MessageText = "salesforce.target_orgがありません。";
+            return;
+        }
+
+        var targetOrg = targetOrgItem.StringValue.Trim();
+
+        if (string.IsNullOrWhiteSpace(targetOrg))
+        {
+            MessageText = "Salesforce接続先を入力してください。";
+            return;
+        }
+
+        IsSalesforceOperationRunning = true;
+
+        SalesforceStatusText = "接続を確認しています...";
+
+        try
+        {
+            var result =
+                await RunSalesforceCliAsync(
+                    [
+                        "org",
+                    "display",
+                    "--target-org",
+                    targetOrg,
+                    "--json",
+                    ]);
+
+            SalesforceStatusText = "接続済み";
+            MessageText = "Salesforceへの接続を確認しました。";
+        }
+        catch (Exception exception)
+        {
+            SalesforceStatusText = "未接続";
+            MessageText = $"Salesforce接続エラー: {exception.Message}";
+        }
+        finally
+        {
+            IsSalesforceOperationRunning = false;
+            CheckSalesforceConnectionCommand.NotifyCanExecuteChanged();
+            LoginSalesforceCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRunSalesforceOperation))]
+    private async Task LoginSalesforceAsync()
+    {
+        if (!_itemMap.TryGetValue("salesforce.target_org", out var targetOrgItem) ||
+            !_itemMap.TryGetValue("salesforce.instance_url", out var instanceUrlItem))
+        {
+            MessageText = "Salesforce設定項目がありません。";
+            return;
+        }
+
+        var targetOrg = targetOrgItem.StringValue.Trim();
+        var instanceUrl = instanceUrlItem.StringValue.Trim();
+
+        if (string.IsNullOrWhiteSpace(targetOrg))
+        {
+            SalesforceStatusText = "設定エラー";
+            MessageText = "Salesforce接続先を入力してください。";
+            return;
+        }
+
+        if (!Uri.TryCreate(instanceUrl, UriKind.Absolute, out var instanceUri) ||
+            !string.Equals(instanceUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            SalesforceStatusText = "設定エラー";
+            MessageText = "SalesforceログインURLはHTTPS形式で入力してください。";
+            return;
+        }
+
+        IsSalesforceOperationRunning = true;
+        SalesforceStatusText = "ブラウザーでログインしてください...";
+
+        try
+        {
+            await RunSalesforceCliAsync(
+            [
+                "org",
+                "login",
+                "web",
+                "--alias",
+                targetOrg,
+                "--instance-url",
+                instanceUrl,
+            ]);
+
+            SalesforceStatusText = "接続済み";
+            MessageText = "Salesforceへのログインが完了しました。";
+        }
+        catch (Exception exception)
+        {
+            SalesforceStatusText = "ログイン失敗";
+            MessageText = $"Salesforceログインエラー: {exception.Message}";
+        }
+        finally
+        {
+            IsSalesforceOperationRunning = false;
+            CheckSalesforceConnectionCommand.NotifyCanExecuteChanged();
+            LoginSalesforceCommand.NotifyCanExecuteChanged();
         }
     }
 
@@ -153,6 +268,95 @@ public partial class SettingsWindowViewModel : ObservableObject
         CloseRequested?.Invoke();
     }
 
+    private static async Task<string> RunSalesforceCliAsync(IReadOnlyList<string> arguments)
+    {
+        var sfPath = FindSalesforceCliPath();
+
+        var startInfo =
+            new ProcessStartInfo
+            {
+                FileName = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
+            };
+
+        startInfo.ArgumentList.Add("/d");
+        startInfo.ArgumentList.Add("/c");
+        startInfo.ArgumentList.Add(sfPath);
+
+        foreach (var argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        using var process = new Process
+        {
+            StartInfo = startInfo,
+        };
+
+        if (!process.Start())
+        {
+            throw new InvalidOperationException("Salesforce CLIを起動できませんでした。");
+        }
+
+        var standardOutputTask = process.StandardOutput.ReadToEndAsync();
+        var standardErrorTask = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+
+        var standardOutput = await standardOutputTask;
+        var standardError = await standardErrorTask;
+
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException(
+                string.IsNullOrWhiteSpace(
+                    standardError)
+                    ? standardOutput
+                    : standardError);
+        }
+
+        return standardOutput;
+    }
+
+    private static string FindSalesforceCliPath()
+    {
+        var candidates =
+            new[]
+            {
+            Path.Combine(
+                Environment.GetFolderPath(
+                    Environment.SpecialFolder
+                        .ProgramFiles),
+                "sf",
+                "bin",
+                "sf.cmd"),
+
+            Path.Combine(
+                Environment.GetFolderPath(
+                    Environment.SpecialFolder
+                        .LocalApplicationData),
+                "sf",
+                "bin",
+                "sf.cmd"),
+            };
+
+        var existingPath = candidates.FirstOrDefault(File.Exists);
+        if (existingPath is not null)
+        {
+            return existingPath;
+        }
+
+        throw new FileNotFoundException(
+            "Salesforce CLIが見つかりません。" +
+            Environment.NewLine +
+            "Salesforce CLIをインストールしてから" +
+            "再実行してください。");
+    }
+
     private void LoadSettings()
     {
         if (!File.Exists(_configPath))
@@ -165,22 +369,22 @@ public partial class SettingsWindowViewModel : ObservableObject
         PathsSettings.Clear();
         ConfluenceSettings.Clear();
         ServiceSettings.Clear();
-        SeleniumSettings.Clear();
 
         var settings = ParseSettings(File.ReadAllLines(_configPath, Encoding.UTF8));
         foreach (var (key, value) in settings)
         {
             var displayName = DisplayLabels.TryGetValue(key, out var label) ? label : key;
-            var editorType = SettingEditorType.Text;
-
-            if (string.Equals(key, DryRunKey, StringComparison.Ordinal))
-            {
-                editorType = SettingEditorType.ExecutionMode;
-            }
-            else if (BooleanKeys.Contains(key))
-            {
-                editorType = SettingEditorType.Boolean;
-            }
+            var editorType =
+                string.Equals(
+                    key,
+                    DryRunKey,
+                    StringComparison.Ordinal)
+                    ? SettingEditorType.ExecutionMode
+                    : BooleanKeys.Contains(key)
+                        ? SettingEditorType.Boolean
+                        : IntegerKeys.Contains(key)
+                            ? SettingEditorType.Integer
+                            : SettingEditorType.Text;
 
             var item = new SettingItemViewModel(key, displayName, value, editorType);
             _itemMap[key] = item;
@@ -191,8 +395,6 @@ public partial class SettingsWindowViewModel : ObservableObject
                 PathsSettings.Add(item);
             else if (key.StartsWith("confluence.", StringComparison.Ordinal))
                 ConfluenceSettings.Add(item);
-            else if (key.StartsWith("selenium.", StringComparison.Ordinal))
-                SeleniumSettings.Add(item);
             else
                 ServiceSettings.Add(item);
         }
@@ -207,6 +409,20 @@ public partial class SettingsWindowViewModel : ObservableObject
             throw new InvalidDataException("system.target_month が設定項目に存在しません。");
         }
 
+        if (!_itemMap.TryGetValue("salesforce.timeout_seconds", out var timeoutItem))
+        {
+            throw new InvalidDataException("salesforce.timeout_seconds が設定項目に存在しません。");
+        }
+
+        if (!int.TryParse(timeoutItem.StringValue.Trim(), out var timeoutSeconds) ||
+            timeoutSeconds < 10 ||
+            timeoutSeconds > 600)
+        {
+            throw new InvalidDataException(
+                "Salesforceタイムアウト秒は" +
+                "10～600の整数で入力してください。");
+        }
+
         var targetMonth = targetMonthItem.StringValue.Trim();
         var acceptedFormats = new[] { "yyyy-MM", "yyyy-M", "yyyy/MM", "yyyy/M" };
         var isAuto = string.Equals(targetMonth, "auto", StringComparison.OrdinalIgnoreCase);
@@ -217,7 +433,7 @@ public partial class SettingsWindowViewModel : ObservableObject
             throw new InvalidDataException("対象年月はYYYY/MM、YYYY-MM、またはautoの形式で入力してください。");
         }
 
-        foreach (var urlKey in new[] { "confluence.dndev.url", "confluence.geniie.url", "apps.base_url", "rocketchat.url" })
+        foreach (var urlKey in new[] { "confluence.dndev.url", "confluence.geniie.url", "salesforce.instance_url", "rocketchat.url" })
         {
             if (_itemMap.TryGetValue(urlKey, out var urlItem))
             {

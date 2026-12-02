@@ -6,9 +6,6 @@ namespace WorkingTimeChecker.Gui.ViewModels;
 public sealed partial class CredentialSettingsViewModel : ObservableObject
 {
     [ObservableProperty]
-    private string? appsId;
-
-    [ObservableProperty]
     private string? dnDevId;
 
     [ObservableProperty]

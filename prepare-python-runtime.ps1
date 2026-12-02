@@ -1,4 +1,5 @@
-﻿        $zipError = $ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
+Set-StrictMode -Version Latest
 
 $rootDir = $PSScriptRoot
 

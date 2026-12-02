@@ -6,6 +6,7 @@ namespace WorkingTimeChecker.Gui.ViewModels;
 public enum SettingEditorType
 {
     Text,
+    Integer,
     Boolean,
     ExecutionMode,
 }
@@ -65,9 +66,34 @@ public sealed partial class SettingItemViewModel : ObservableObject
     {
         return EditorType switch
         {
-            SettingEditorType.ExecutionMode => SelectedIndex == 1 ? "true" : "false",
-            SettingEditorType.Boolean => BooleanValue ? "true" : "false",
-            _ => "'" + StringValue.Replace("'", "''", StringComparison.Ordinal) + "'",
+            SettingEditorType.ExecutionMode =>
+                SelectedIndex == 1
+                    ? "true"
+                    : "false",
+
+            SettingEditorType.Boolean =>
+                BooleanValue
+                    ? "true"
+                    : "false",
+
+            SettingEditorType.Integer =>
+                int.Parse(
+                    StringValue.Trim(),
+                    System.Globalization
+                        .CultureInfo
+                        .InvariantCulture)
+                .ToString(
+                    System.Globalization
+                        .CultureInfo
+                        .InvariantCulture),
+
+            _ =>
+                "'" +
+                StringValue.Replace(
+                    "'",
+                    "''",
+                    StringComparison.Ordinal) +
+                "'",
         };
     }
 }

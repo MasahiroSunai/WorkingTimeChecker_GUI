@@ -146,12 +146,37 @@
                 </TabItem>
                 <TabItem Header="Web勤怠・通知">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <ItemsControl Margin="12" ItemsSource="{Binding ServiceSettings}" />
-                    </ScrollViewer>
-                </TabItem>
-                <TabItem Header="Selenium詳細設定">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <ItemsControl Margin="12" ItemsSource="{Binding SeleniumSettings}" />
+
+                        <StackPanel Margin="12">
+                            <ItemsControl ItemsSource="{Binding ServiceSettings}" />
+
+                            <Border
+                                Margin="0,14,0,0"
+                                Padding="12"
+                                Background="#F5F7FA"
+                                BorderBrush="#DCE3EA"
+                                BorderThickness="1"
+                                CornerRadius="6">
+
+                                <StackPanel>
+                                    <TextBlock
+                                        FontSize="16"
+                                        FontWeight="SemiBold"
+                                        Text="Salesforce CLI接続" />
+
+                                    <TextBlock
+                                        Margin="0,6,0,10"
+                                        Foreground="#526576"
+                                        Text="{Binding SalesforceStatusText}" />
+
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Command="{Binding CheckSalesforceConnectionCommand}" Content="接続状態を確認" />
+
+                                        <Button Command="{Binding LoginSalesforceCommand}" Content="Salesforceへログイン" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
                     </ScrollViewer>
                 </TabItem>
             </TabControl>

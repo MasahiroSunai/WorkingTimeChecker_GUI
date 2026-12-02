@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using WorkingTimeChecker.Core.Application;
 
 namespace WorkingTimeChecker.Core.Runtime;
 
@@ -13,21 +14,13 @@ public sealed class PythonRuntimeExtractor
     public string EnsureExtracted(
         Action<string> writeLog)
     {
-        var localAppData =
-            Environment.GetFolderPath(
-                Environment.SpecialFolder.LocalApplicationData
-            );
+        var runtimeBaseDirectory =
+            ApplicationPaths.RuntimeDirectory;
 
-        var runtimeBaseDirectory = Path.Combine(
-            localAppData,
-            "WorkingTimeChecker",
-            "runtime"
-        );
-
-        var pythonDirectory = Path.Combine(
-            runtimeBaseDirectory,
-            "python"
-        );
+        var pythonDirectory =
+            Path.Combine(
+                runtimeBaseDirectory,
+                "Python");
 
         var pythonPath = Path.Combine(
             pythonDirectory,

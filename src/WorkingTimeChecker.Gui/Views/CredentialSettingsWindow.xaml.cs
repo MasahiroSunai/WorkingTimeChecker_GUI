@@ -14,13 +14,6 @@ public partial class CredentialSettingsWindow : Window
 {
     private const string CredentialUserName = "environment-variable";
 
-    private static readonly string[] WebAttendanceNames =
-    [
-        "APPS_ID",
-        "APPS_PASSWORD",
-        "APPS_TOTP_SECRET",
-    ];
-
     private static readonly string[] ConfluenceNames =
     [
         "DNDEV_AWS_ID",
@@ -96,21 +89,6 @@ public partial class CredentialSettingsWindow : Window
             SaveIfEntered(
                 "GENIIE_PASSWORD",
                 GeniiePasswordBox.Password,
-                savedNames);
-
-            SaveIfEntered(
-                "APPS_ID",
-                _viewModel.AppsId,
-                savedNames);
-
-            SaveIfEntered(
-                "APPS_PASSWORD",
-                AppsPasswordBox.Password,
-                savedNames);
-
-            SaveIfEntered(
-                "APPS_TOTP_SECRET",
-                AppsTotpSecretBox.Password,
                 savedNames);
 
             SaveIfEntered(
@@ -213,7 +191,6 @@ public partial class CredentialSettingsWindow : Window
     {
         _viewModel.DnDevId = GetRegisteredValue("DNDEV_AWS_ID");
         _viewModel.GeniieId = GetRegisteredValue("GENIIE_ID");
-        _viewModel.AppsId = GetRegisteredValue("APPS_ID");
         _viewModel.RocketChatUserId = GetRegisteredValue("ROCKETCHAT_USER_ID");
     }
 
@@ -236,14 +213,6 @@ public partial class CredentialSettingsWindow : Window
     /// </summary>
     private void RefreshSecretMaskStatus()
     {
-        UpdateSecretMaskStatus(
-            AppsPasswordStatusText,
-            "APPS_PASSWORD");
-
-        UpdateSecretMaskStatus(
-            AppsTotpSecretStatusText,
-            "APPS_TOTP_SECRET");
-
         UpdateSecretMaskStatus(
             DnDevPasswordStatusText,
             "DNDEV_AWS_PASSWORD");
@@ -284,9 +253,6 @@ public partial class CredentialSettingsWindow : Window
     private void RefreshStatus()
     {
         RefreshSecretMaskStatus();
-        UpdateGroupStatus(
-            WebAttendanceStatusText,
-            WebAttendanceNames);
 
         UpdateGroupStatus(
             ConfluenceStatusText,
@@ -368,10 +334,6 @@ public partial class CredentialSettingsWindow : Window
     {
         DnDevPasswordBox.Clear();
         GeniiePasswordBox.Clear();
-
-        AppsPasswordBox.Clear();
-        AppsTotpSecretBox.Clear();
-
         RocketChatTokenBox.Clear();
     }
 }
