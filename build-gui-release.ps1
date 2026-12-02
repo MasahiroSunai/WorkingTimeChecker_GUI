@@ -69,7 +69,10 @@ $releaseDirectory = Join-Path `
     $releaseName
 
 $releaseZipPath =
-    $releaseDirectory + ".zip"
+    [System.IO.Path]::Combine(
+        $artifactsDirectory,
+        $releaseName + ".zip"
+    )
 
 $releaseInfoPath = Join-Path `
     $releaseDirectory `
@@ -718,8 +721,36 @@ Write-Host (
 Write-Host ""
 Write-Host ">> 配布用ZIPを作成します"
 
-$maximumZipAttempts = 10
-$zipCreated = $false
+Add-Type `
+    -AssemblyName System.IO.Compression.FileSystem
+
+# PowerShellの現在位置ではなく、
+# 実際の生成先を基準に絶対パス化します。
+$releaseDirectoryFullPath =
+    [System.IO.Path]::GetFullPath(
+        $releaseDirectory
+    )
+
+$releaseZipFullPath =
+    Join-Path `
+        ([System.IO.Path]::GetDirectoryName(
+            $releaseDirectoryFullPath
+        )) `
+        (
+            [System.IO.Path]::GetFileName(
+                $releaseDirectoryFullPath
+            ) +
+            ".zip"
+        )
+
+$maximumZipAttempts =
+    10
+
+$zipCreated =
+    $false
+
+$lastZipError =
+    $null
 
 for (
     $attempt = 1;
@@ -727,23 +758,29 @@ for (
     $attempt++
 ) {
     try {
-        if (Test-Path -LiteralPath $releaseZipPath) {
-            Remove-Item `
-                -LiteralPath $releaseZipPath `
-                -Force
-        }
+        Remove-Item `
+            -LiteralPath $releaseZipFullPath `
+            -Force `
+            -ErrorAction SilentlyContinue
 
-        Compress-Archive `
-            -Path (
-                Join-Path `
-                    $releaseDirectory `
-                    "*"
-            ) `
-            -DestinationPath $releaseZipPath `
-            -CompressionLevel Optimal `
-            -ErrorAction Stop
+        Write-Host (
+            "配布用ZIP作成試行: " +
+            "$attempt / $maximumZipAttempts"
+        )
 
-        $zipCreated = $true
+        [System.IO.Compression.ZipFile]::CreateFromDirectory(
+            $releaseDirectoryFullPath,
+            $releaseZipFullPath,
+            [System.IO.Compression.CompressionLevel]::Optimal,
+            $false
+        )
+
+        Assert-FileExists `
+            -Path $releaseZipFullPath `
+            -DisplayName "配布用ZIP"
+
+        $zipCreated =
+            $true
 
         Write-Host (
             "[OK] 配布用ZIPを作成しました。" +
@@ -752,43 +789,62 @@ for (
 
         break
     }
-    catch [System.IO.IOException] {
-        if ($attempt -ge $maximumZipAttempts) {
-            throw
-        }
+    catch {
+        $lastZipError =
+            $_
 
-        Write-Host (
-            "[WARN] ZIP作成時にファイルが使用中です。" +
-            " 1秒後に再試行します。" +
-            " 試行: $attempt/$maximumZipAttempts"
+        Write-Warning (
+            "配布用ZIPの作成に失敗しました。" +
+            " 3秒後に再試行します。" +
+            " 試行: $attempt/$maximumZipAttempts" +
+            " 詳細: " +
+            $_.Exception.Message
         )
 
-        Start-Sleep `
-            -Seconds 1
-    }
-    catch [System.UnauthorizedAccessException] {
-        if ($attempt -ge $maximumZipAttempts) {
-            throw
-        }
+        Remove-Item `
+            -LiteralPath $releaseZipFullPath `
+            -Force `
+            -ErrorAction SilentlyContinue
 
-        Write-Host (
-            "[WARN] ZIP作成時にファイルへアクセスできません。" +
-            " 1秒後に再試行します。" +
-            " 試行: $attempt/$maximumZipAttempts"
-        )
+        Get-Process `
+            -Name "WorkingTimeChecker.Gui",
+                  "WorkingTimeChecker.Cli",
+                  "WorkingTimeChecker.Runner" `
+            -ErrorAction SilentlyContinue |
+        Stop-Process `
+            -Force `
+            -ErrorAction SilentlyContinue
+
+        [GC]::Collect()
+
+        [GC]::WaitForPendingFinalizers()
 
         Start-Sleep `
-            -Seconds 1
+            -Seconds 3
     }
 }
 
 if (-not $zipCreated) {
-    throw "配布用ZIPを作成できませんでした"
+    $lastErrorMessage =
+        if ($null -eq $lastZipError) {
+            "詳細不明"
+        }
+        else {
+            $lastZipError.Exception.Message
+        }
+
+    throw (
+        "配布用ZIPを作成できませんでした。" +
+        [Environment]::NewLine +
+        "最後のエラー: " +
+        $lastErrorMessage
+    )
 }
 
-Assert-FileExists `
-    -Path $releaseZipPath `
-    -DisplayName "配布用ZIP"
+# 後続処理で使用する変数も
+# 実際に作成した絶対パスへ統一します。
+$releaseZipPath =
+    $releaseZipFullPath
 
 $releaseZipHash =
     (

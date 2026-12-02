@@ -9,7 +9,7 @@ public sealed class PythonRuntimeExtractor
         "WorkingTimeChecker.Resources.python-runtime.zip";
 
     private const string RuntimeVersion =
-        "3.14.6-runtime1";
+        "3.14.6-runtime2";
 
     public string EnsureExtracted(
         Action<string> writeLog)

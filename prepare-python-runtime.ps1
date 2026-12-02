@@ -75,7 +75,6 @@ $requiredPackages = @(
     "pandas",
     "openpyxl",
     "pywin32",
-    "selenium",
     "requests",
     "urllib3"
 )
@@ -316,7 +315,7 @@ if ($LASTEXITCODE -ne 0) {
 # -------------------------------------
 Write-Host ">> 必要モジュールを確認します"
 
-$importTest = "import yaml; import pandas; import openpyxl; import win32com.client; import selenium; import requests; import urllib3; import atlassian; from rocketchat_API.rocketchat import RocketChat; print('All required modules imported successfully.')"
+$importTest = "import yaml; import pandas; import openpyxl; import win32com.client; import requests; import urllib3; import atlassian; from rocketchat_API.rocketchat import RocketChat; print('All required modules imported successfully.')"
 
 & $embeddedPythonPath `
     -c $importTest
