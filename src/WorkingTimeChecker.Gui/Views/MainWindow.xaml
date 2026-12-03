@@ -189,6 +189,11 @@
                         Content="2. 工数表集計（C#）"
                         IsChecked="{Binding IsExcelMacroSelected}"
                         IsEnabled="{Binding IsNotRunning}" />
+
+                    <CheckBox
+                        Content="3. Web勤怠取得"
+                        IsChecked="{Binding IsWebAttendanceDownloadSelected}"
+                        IsEnabled="{Binding IsNotRunning}" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="1">
@@ -197,11 +202,6 @@
                         FontSize="16"
                         FontWeight="SemiBold"
                         Text="勤怠チェック" />
-
-                    <CheckBox
-                        Content="3. Web勤怠取得"
-                        IsChecked="{Binding IsWebAttendanceDownloadSelected}"
-                        IsEnabled="{Binding IsNotRunning}" />
 
                     <CheckBox
                         Content="4. 工数・勤怠比較"
@@ -217,12 +217,17 @@
                         Text="通知" />
 
                     <CheckBox
-                        Content="5. Confluenceコピー"
+                        Content="5. 差異結果メール送信"
+                        IsChecked="{Binding IsSendMailSelected}"
+                        IsEnabled="{Binding IsNotRunning}" />
+
+                    <CheckBox
+                        Content="6. Confluenceコピー"
                         IsChecked="{Binding IsCopyConfluenceSelected}"
                         IsEnabled="{Binding IsNotRunning}" />
 
                     <CheckBox
-                        Content="6. Rocket.Chat通知"
+                        Content="7. Rocket.Chat通知"
                         IsChecked="{Binding IsPostRocketChatSelected}"
                         IsEnabled="{Binding IsNotRunning}" />
                 </StackPanel>

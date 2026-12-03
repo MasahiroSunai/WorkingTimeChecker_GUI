@@ -3,6 +3,7 @@ using System.Data;
 using System.Globalization;
 using System.Net;
 using System.Text;
+using WorkingTimeChecker.Core.Application;
 using WorkingTimeChecker.Core.Configuration;
 using WorkingTimeChecker.Core.Confluence;
 
@@ -28,7 +29,6 @@ public sealed class CSharpWorkingTimeCheckerStep
         writeLog("===== WorkingTimeChecker (C#版) 開始 =====");
 
         var dryRun = bool.TryParse(_configFileService.ReadScalar(configPath, "system", "dry_run"), out var d) && d;
-        var sendMailEnabled = !bool.TryParse(_configFileService.ReadScalar(configPath, "system", "send_mail"), out var sm) || sm;
         var toAddress = _configFileService.ReadScalar(configPath, "system", "toAddress");
 
         var targetMonthText = _configFileService.ReadScalar(configPath, "system", "target_month");
@@ -46,9 +46,19 @@ public sealed class CSharpWorkingTimeCheckerStep
         writeLog($"[OK] Web勤怠CSV: {webAttendanceFile}");
 
         // 1. 各種データの読み込み
-        var checkMembers = ReadCheckMembers(memberFile);
+        var (checkMembers, memberMasterNames) = ReadCheckMembers(memberFile);
         var (workloadToWebMap, webToWorkloadMap, localTaskJobs) = ReadWorkMap(workMapFile);
         var (workloadData, employeeNames) = ReadWorkloadExcel(workloadFile);
+        foreach (var (employeeNumber, employeeName) in memberMasterNames)
+        {
+            if (string.IsNullOrWhiteSpace(employeeName))
+            {
+                continue;
+            }
+
+            // 社員マスタの名前を優先します。
+            employeeNames[employeeNumber] = employeeName;
+        }
         var (webData, lastDays, localTaskNoNotes) = ReadWebAttendanceCsv(webAttendanceFile, targetMonth, checkMembers, localTaskJobs, employeeNames);
         var workdayMismatches = CheckWorkdayScheduleMismatches(webAttendanceFile, checkMembers);
 
@@ -66,25 +76,16 @@ public sealed class CSharpWorkingTimeCheckerStep
         var attachmentLinks = BuildAttachmentLinks(attachFiles);
         var htmlBody = BuildHtmlBody(targetMonth, workloadMismatches, webMismatches, workdayMismatches, localTaskNoNotes, lastDays, checkMembers, employeeNames, attachmentLinks);
 
-        // 4. メール送信
-        if (!sendMailEnabled)
-        {
-            writeLog("[INFO] 設定によりメール送信をスキップしました (system.send_mail=false)");
-        }
-        else if (string.IsNullOrWhiteSpace(toAddress))
-        {
-            writeLog("[INFO] メール送信先が未設定のためスキップしました");
-        }
-        else if (dryRun)
-        {
-            writeLog($"[INFO] Dry run モードのためメール送信をスキップしました: {toAddress}");
-        }
-        else
-        {
-            writeLog($">> メールを送信します: {toAddress}");
-            SendOutlookMail(toAddress, "【自動送信】【PXT連絡】工数表⇔Web勤怠相違", htmlBody);
-            writeLog("[OK] メール送信完了");
-        }
+        // 4. HTMLレポートの保存
+        var reportDirectory = ApplicationPaths.ReportDirectory;
+        Directory.CreateDirectory(reportDirectory);
+        var reportPath = ApplicationPaths.GetReportHtmlPath(targetMonth.Year,　targetMonth.Month);
+        var temporaryReportPath = reportPath + ".tmp";
+        await File.WriteAllTextAsync(temporaryReportPath, htmlBody,
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+            cancellationToken);
+        File.Move(temporaryReportPath, reportPath, overwrite: true);
+        writeLog($"[OK] 差異HTMLレポートを保存しました: {reportPath}");
 
         // 5. Confluence 更新と添付アップロード
         var dndevUrl = _configFileService.ReadScalar(configPath, "confluence", "dndev", "url");
@@ -121,25 +122,84 @@ public sealed class CSharpWorkingTimeCheckerStep
     }
 
     #region File Reading Helpers
-    private static Dictionary<string, bool> ReadCheckMembers(string path)
+    private static (Dictionary<string, bool> Members, Dictionary<string, string> Names) ReadCheckMembers(string path)
     {
-        var map = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var members = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         using var reader = new StreamReader(path, Encoding.GetEncoding(932));
-        var header = reader.ReadLine();
+        var headerLine = reader.ReadLine();
+
+        if (headerLine is null)
+            return (members, names);
+
+        var headers = ParseCsvLine(headerLine);
+        var employeeNumberIndex = FindHeaderIndex(headers, "社員番号");
+        var employeeNameIndex = FindHeaderIndex(headers, "社員名", "氏名", "名前");
+        var checkTargetIndex = FindHeaderIndex(headers, "チェック対象", "チェック対象者", "比較対象");
+        var internalWorkIndex = FindHeaderIndex(headers, "社内工数対象", "社内工数");
+
         while (reader.ReadLine() is { } line)
         {
             var parts = ParseCsvLine(line);
-            if (parts.Length >= 4 && string.Equals(parts[3], "TRUE", StringComparison.OrdinalIgnoreCase))
+            if (!TryGetCsvValue(parts, employeeNumberIndex, out var employeeNumberText))
             {
-                var empId = NormalizeEmpId(parts[0]);
-                if (!string.IsNullOrEmpty(empId))
-                {
-                    map[empId] = parts.Length >= 5 && string.Equals(parts[4], "TRUE", StringComparison.OrdinalIgnoreCase);
-                }
+                continue;
+            }
+
+            if (!TryGetCsvValue(parts, checkTargetIndex, out var checkTargetText) ||
+                !string.Equals(checkTargetText, "TRUE", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var employeeNumber = NormalizeEmpId(employeeNumberText);
+            if (string.IsNullOrWhiteSpace(employeeNumber))
+            {
+                continue;
+            }
+
+            var isInternalWorkTarget =
+                TryGetCsvValue(parts, internalWorkIndex, out var internalWorkText) &&
+                string.Equals(internalWorkText, "TRUE", StringComparison.OrdinalIgnoreCase);
+
+            members[employeeNumber] = isInternalWorkTarget;
+
+            if (TryGetCsvValue(parts, employeeNameIndex, out var employeeName) &&
+                !string.IsNullOrWhiteSpace(employeeName))
+            {
+                names[employeeNumber] = employeeName.Trim();
             }
         }
-        return map;
+
+        return (members, names);
+    }
+
+    private static int FindHeaderIndex(IReadOnlyList<string> headers, params string[] candidates)
+    {
+        for (var index = 0; index < headers.Count; index++)
+        {
+            var header = headers[index].Trim();
+
+            if (candidates.Any(candidate => string.Equals(header, candidate, StringComparison.OrdinalIgnoreCase)))
+            {
+                return index;
+            }
+        }
+
+        throw new InvalidDataException($"社員マスタに必要な列がありません: {string.Join(" / ", candidates)}");
+    }
+
+    private static bool TryGetCsvValue(IReadOnlyList<string> values, int index, out string value)
+    {
+        if (index < 0 || index >= values.Count)
+        {
+            value = string.Empty;
+            return false;
+        }
+        value = values[index];
+
+        return true;
     }
 
     private static (Dictionary<string, string> WorkloadToWeb, Dictionary<string, string> WebToWorkload, HashSet<string> LocalTasks)

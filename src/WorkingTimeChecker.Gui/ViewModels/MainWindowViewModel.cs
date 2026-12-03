@@ -92,6 +92,9 @@ public partial class MainWindowViewModel : ObservableObject
     private bool isWorkingTimeCheckerSelected = true;
 
     [ObservableProperty]
+    private bool isSendMailSelected = true;
+
+    [ObservableProperty]
     private bool isCopyConfluenceSelected = true;
 
     [ObservableProperty]
@@ -472,6 +475,7 @@ public partial class MainWindowViewModel : ObservableObject
         if (IsExcelMacroSelected) list.Add("ExcelMacro");
         if (IsWebAttendanceDownloadSelected) list.Add("WebAttendanceDownload");
         if (IsWorkingTimeCheckerSelected) list.Add("WorkingTimeChecker");
+        if (IsSendMailSelected) list.Add("SendMail");
         if (IsCopyConfluenceSelected) list.Add("CopyConfluence");
         if (IsPostRocketChatSelected) list.Add("PostRocketChat");
         return list;
@@ -489,6 +493,7 @@ public partial class MainWindowViewModel : ObservableObject
         "ExcelMacro" => "工数表集計（C#）",
         "WebAttendanceDownload" => "Web勤怠取得",
         "WorkingTimeChecker" => "工数・勤怠比較",
+        "SendMail" => "差異結果メール送信",
         "CopyConfluence" => "Confluenceコピー",
         "PostRocketChat" => "Rocket.Chat通知",
         _ => step,

@@ -13,6 +13,7 @@ public sealed class JobRunner
         "ExcelMacro",
         "WebAttendanceDownload",
         "WorkingTimeChecker",
+        "SendMail",
         "CopyConfluence",
         "PostRocketChat"
     ];
@@ -82,6 +83,7 @@ public sealed class JobRunner
             "excelmacro" => await new CSharpExcelAggregationStep().RunAsync(configPath, writeLog, cancellationToken, validateOnly),
             "webattendancedownload" => await new CSharpWebAttendanceDownloadStep().RunAsync(configPath, writeLog, cancellationToken, validateOnly),
             "workingtimechecker" => await new CSharpWorkingTimeCheckerStep().RunAsync(configPath, writeLog, cancellationToken),
+            "sendmail" => await new CSharpSendMailStep().RunAsync(configPath, writeLog, cancellationToken),
             "copyconfluence" => await new CSharpCopyConfluenceStep().RunAsync(configPath, writeLog, cancellationToken),
             "postrocketchat" => await new CSharpPostRocketChatStep().RunAsync(configPath, writeLog, cancellationToken),
             _ => throw new ArgumentException($"未対応のステップです: {stepName}")

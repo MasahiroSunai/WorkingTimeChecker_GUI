@@ -125,6 +125,11 @@ public static class ApplicationPaths
             ApplicationDataDirectory,
             "WorkingTimeChecker.Runner.exe");
 
+    public static string ReportDirectory =>
+        Path.Combine(
+            StateDirectory,
+            "Reports");
+
     /// <summary>
     /// 実行中のアプリケーションに登録されたCompany属性を取得します。
     /// </summary>
@@ -188,5 +193,14 @@ public static class ApplicationPaths
         }
 
         return directoryName;
+    }
+
+    public static string GetReportHtmlPath(
+        int year,
+        int month)
+    {
+        return Path.Combine(
+            ReportDirectory,
+            $"WorkingTimeChecker_{year}{month:00}.html");
     }
 }
