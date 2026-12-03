@@ -1,4 +1,4 @@
-namespace WorkingTimeChecker.Core.Application;
+﻿namespace WorkingTimeChecker.Core.Application;
 
 /// <summary>
 /// 現在使用するRuntimeの状態を表します。

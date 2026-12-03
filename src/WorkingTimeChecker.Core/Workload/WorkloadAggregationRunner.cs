@@ -1,4 +1,4 @@
-namespace WorkingTimeChecker.Core.Workload;
+﻿namespace WorkingTimeChecker.Core.Workload;
 
 /// <summary>
 /// 個人工数表を読み取り、集計ブックへ出力する
@@ -386,5 +386,6 @@ public sealed class WorkloadAggregationException
     }
 
     public IReadOnlyList<WorkloadAggregationError>
-        Errors { get; }
+        Errors
+    { get; }
 }

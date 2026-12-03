@@ -1,4 +1,4 @@
-namespace WorkingTimeChecker.Core.Security;
+﻿namespace WorkingTimeChecker.Core.Security;
 
 /// <summary>
 /// Windows資格情報マネージャーから取得した資格情報です。

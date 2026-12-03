@@ -1,4 +1,4 @@
-using WorkingTimeChecker.Core.Confluence;
+﻿using WorkingTimeChecker.Core.Confluence;
 using WorkingTimeChecker.Core.Configuration;
 using WorkingTimeChecker.Core.Notifications;
 using WorkingTimeChecker.Core.Salesforce;

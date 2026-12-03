@@ -1,4 +1,4 @@
-namespace WorkingTimeChecker.Core.Application;
+﻿namespace WorkingTimeChecker.Core.Application;
 
 /// <summary>
 /// Runtimeの導入結果です。

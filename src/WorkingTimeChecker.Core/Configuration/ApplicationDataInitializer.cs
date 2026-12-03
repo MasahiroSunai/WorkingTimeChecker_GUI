@@ -1,4 +1,4 @@
-using WorkingTimeChecker.Core.Application;
+﻿using WorkingTimeChecker.Core.Application;
 
 namespace WorkingTimeChecker.Core.Configuration;
 

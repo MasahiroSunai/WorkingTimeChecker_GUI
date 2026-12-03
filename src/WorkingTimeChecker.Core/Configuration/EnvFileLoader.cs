@@ -1,4 +1,4 @@
-namespace WorkingTimeChecker.Core.Configuration;
+﻿namespace WorkingTimeChecker.Core.Configuration;
 
 public static class EnvFileLoader
 {

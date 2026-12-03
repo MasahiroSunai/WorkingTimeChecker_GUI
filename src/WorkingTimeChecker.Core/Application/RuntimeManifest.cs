@@ -1,4 +1,4 @@
-namespace WorkingTimeChecker.Core.Application;
+﻿namespace WorkingTimeChecker.Core.Application;
 
 /// <summary>
 /// GUIへ同梱するRuntimeの情報を表します。

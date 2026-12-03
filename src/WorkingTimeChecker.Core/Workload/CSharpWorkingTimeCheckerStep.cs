@@ -1,4 +1,4 @@
-using DocumentFormat.OpenXml.Packaging;
+﻿using DocumentFormat.OpenXml.Packaging;
 using System.Data;
 using System.Globalization;
 using System.Net;
@@ -79,7 +79,7 @@ public sealed class CSharpWorkingTimeCheckerStep
         // 4. HTMLレポートの保存
         var reportDirectory = ApplicationPaths.ReportDirectory;
         Directory.CreateDirectory(reportDirectory);
-        var reportPath = ApplicationPaths.GetReportHtmlPath(targetMonth.Year,　targetMonth.Month);
+        var reportPath = ApplicationPaths.GetReportHtmlPath(targetMonth.Year, targetMonth.Month);
         var temporaryReportPath = reportPath + ".tmp";
         await File.WriteAllTextAsync(temporaryReportPath, htmlBody,
             new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),

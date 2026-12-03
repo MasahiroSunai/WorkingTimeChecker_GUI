@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using WorkingTimeChecker.Core.Application;
 using WorkingTimeChecker.Gui.ViewModels;

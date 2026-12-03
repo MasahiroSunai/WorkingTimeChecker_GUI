@@ -1,4 +1,4 @@
-using System.Runtime.Versioning;
+﻿using System.Runtime.Versioning;
 using WorkingTimeChecker.Core.Application;
 using WorkingTimeChecker.Core.Configuration;
 

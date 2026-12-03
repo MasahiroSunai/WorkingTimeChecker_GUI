@@ -1,4 +1,4 @@
-namespace WorkingTimeChecker.Core.Configuration;
+﻿namespace WorkingTimeChecker.Core.Configuration;
 
 /// <summary>
 /// WorkingTimeCheckerの設定内容を検査します。

@@ -1,4 +1,4 @@
-namespace WorkingTimeChecker.Core.Security;
+﻿namespace WorkingTimeChecker.Core.Security;
 
 /// <summary>
 /// CLI起動時の資格情報読込と

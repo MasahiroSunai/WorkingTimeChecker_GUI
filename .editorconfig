@@ -8,13 +8,20 @@ trim_trailing_whitespace = true
 
 # C#ソース
 [*.cs]
-end_of_line = crlf
-charset = utf-8
+charset = utf-8-bom
 indent_style = space
 indent_size = 4
-tab_width = 4
+end_of_line = crlf
 insert_final_newline = true
 trim_trailing_whitespace = true
+
+csharp_new_line_before_open_brace = all
+csharp_style_namespace_declarations = file_scoped:suggestion
+csharp_style_var_for_built_in_types = false:suggestion
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_style_var_elsewhere = true:suggestion
+
+dotnet_diagnostic.IDE0055.severity = warning
 
 # C#プロジェクト・ソリューション
 [*.{csproj,props,targets,sln,slnx}]
@@ -22,24 +29,6 @@ end_of_line = crlf
 charset = utf-8
 indent_style = space
 indent_size = 2
-insert_final_newline = true
-trim_trailing_whitespace = true
-
-# PowerShell
-[*.ps1]
-end_of_line = crlf
-charset = utf-8-bom
-indent_style = space
-indent_size = 4
-insert_final_newline = true
-trim_trailing_whitespace = true
-
-# Python
-[*.py]
-end_of_line = lf
-charset = utf-8
-indent_style = space
-indent_size = 4
 insert_final_newline = true
 trim_trailing_whitespace = true
 

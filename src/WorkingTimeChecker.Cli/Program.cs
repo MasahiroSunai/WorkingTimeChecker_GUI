@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using WorkingTimeChecker.Core.Configuration;
 using WorkingTimeChecker.Core.Execution;
 using WorkingTimeChecker.Core.Logging;

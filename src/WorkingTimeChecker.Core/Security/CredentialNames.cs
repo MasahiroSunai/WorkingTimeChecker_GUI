@@ -1,4 +1,4 @@
-namespace WorkingTimeChecker.Core.Security;
+﻿namespace WorkingTimeChecker.Core.Security;
 
 /// <summary>
 /// Windows資格情報マネージャーへ登録する
@@ -16,7 +16,8 @@ public static class CredentialNames
     /// 資格情報として管理する環境変数名です。
     /// </summary>
     public static IReadOnlyList<string>
-        RequiredEnvironmentVariableNames { get; } =
+        RequiredEnvironmentVariableNames
+    { get; } =
         [
             "DNDEV_AWS_ID",
             "DNDEV_AWS_PASSWORD",

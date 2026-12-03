@@ -1,4 +1,4 @@
-using WorkingTimeChecker.Core.Configuration;
+﻿using WorkingTimeChecker.Core.Configuration;
 
 namespace WorkingTimeChecker.Core.Confluence;
 

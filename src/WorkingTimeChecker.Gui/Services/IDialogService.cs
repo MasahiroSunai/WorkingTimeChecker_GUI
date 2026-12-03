@@ -1,4 +1,4 @@
-namespace WorkingTimeChecker.Gui.Services;
+﻿namespace WorkingTimeChecker.Gui.Services;
 
 /// <summary>
 /// メッセージボックスやダイアログの表示を抽象化するサービスです。

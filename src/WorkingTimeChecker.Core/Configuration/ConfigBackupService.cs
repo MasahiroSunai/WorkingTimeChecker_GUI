@@ -1,4 +1,4 @@
-namespace WorkingTimeChecker.Core.Configuration;
+﻿namespace WorkingTimeChecker.Core.Configuration;
 
 /// <summary>
 /// 設定ファイルのバックアップを管理します。

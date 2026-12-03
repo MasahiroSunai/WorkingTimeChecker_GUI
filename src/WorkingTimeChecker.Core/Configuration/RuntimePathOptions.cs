@@ -1,4 +1,4 @@
-namespace WorkingTimeChecker.Core.Configuration;
+﻿namespace WorkingTimeChecker.Core.Configuration;
 
 /// <summary>
 /// CLIが使用する実行時パスを管理します。

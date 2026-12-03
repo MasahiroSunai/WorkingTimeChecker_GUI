@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;

@@ -1,4 +1,4 @@
-namespace WorkingTimeChecker.Core.Security;
+﻿namespace WorkingTimeChecker.Core.Security;
 
 /// <summary>
 /// .envからWindows資格情報マネージャーへの
