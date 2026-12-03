@@ -1,15 +1,19 @@
+using DocumentFormat.OpenXml.Packaging;
 using System.Data;
 using System.Globalization;
 using System.Net;
 using System.Text;
-using DocumentFormat.OpenXml.Packaging;
-using WorkingTimeChecker.Core.Confluence;
 using WorkingTimeChecker.Core.Configuration;
+using WorkingTimeChecker.Core.Confluence;
 
 namespace WorkingTimeChecker.Core.Workload;
 
 public sealed class CSharpWorkingTimeCheckerStep
 {
+    private const int WorkDayFirstColumn = 13;
+
+    private const int WorkDayLastColumn = 43;
+
     private readonly ConfigFileService _configFileService = new();
 
     public async Task<int> RunAsync(
@@ -197,9 +201,9 @@ public sealed class CSharpWorkingTimeCheckerStep
             if (!workload.ContainsKey(empId)) workload[empId] = new(StringComparer.OrdinalIgnoreCase);
             if (!workload[empId].ContainsKey(key)) workload[empId][key] = new();
 
-            for (var col = 14; col <= 44; col++)
+            for (var col = WorkDayFirstColumn; col <= WorkDayLastColumn; col++)
             {
-                var day = col - 13;
+                var day = col - WorkDayFirstColumn + 1;
                 var val = ExcelCellReader.GetCellDouble(wbPart, ExcelCellReader.GetCell(wsPart, rowIndex, col));
                 if (val > 0)
                 {

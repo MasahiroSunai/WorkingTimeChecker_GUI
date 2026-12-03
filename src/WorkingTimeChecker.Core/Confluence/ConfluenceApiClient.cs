@@ -4,6 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using WorkingTimeChecker.Core.Security;
 
 namespace WorkingTimeChecker.Core.Confluence;
 
@@ -37,7 +38,7 @@ public sealed class ConfluenceApiClient : IDisposable
         if (!string.IsNullOrWhiteSpace(certificateSubjectName))
         {
             _certificate =
-                LoadCertificateFromStore(
+                ClientCertificateLoader.LoadRequired(
                     certificateSubjectName);
 
             if (_certificate is null)
@@ -438,42 +439,6 @@ public sealed class ConfluenceApiClient : IDisposable
         }
         var normalized = downloadRelativeUrl.TrimStart('/');
         return new Uri(_baseUri, normalized);
-    }
-
-    private static X509Certificate2? LoadCertificateFromStore(string subjectName)
-    {
-        using var store =
-            new X509Store(
-                StoreName.My,
-                StoreLocation.CurrentUser);
-
-        store.Open(
-            OpenFlags.ReadOnly);
-
-        var now =
-            DateTime.Now;
-
-        var certificate =
-            store.Certificates
-                .Find(
-                    X509FindType.FindBySubjectName,
-                    subjectName,
-                    validOnly: false)
-                .OfType<X509Certificate2>()
-                .Where(
-                    item =>
-                        item.HasPrivateKey &&
-                        item.NotBefore <= now &&
-                        item.NotAfter >= now)
-                .OrderByDescending(
-                    item =>
-                        item.NotAfter)
-                .FirstOrDefault();
-
-        return certificate is null
-            ? null
-            : new X509Certificate2(
-                certificate);
     }
 
     public void Dispose()

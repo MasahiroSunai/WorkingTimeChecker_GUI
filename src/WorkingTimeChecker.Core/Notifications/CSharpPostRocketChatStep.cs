@@ -1,7 +1,7 @@
 using System.Net.Http.Json;
 using System.Security.Cryptography.X509Certificates;
-using System.Text.Json;
 using WorkingTimeChecker.Core.Configuration;
+using WorkingTimeChecker.Core.Security;
 
 namespace WorkingTimeChecker.Core.Notifications;
 
@@ -20,7 +20,7 @@ public sealed class CSharpPostRocketChatStep
 
         var rcUrl = _configFileService.ReadScalar(configPath, "rocketchat", "url");
         var rcRoom = _configFileService.ReadScalar(configPath, "rocketchat", "room");
-        var certDir = _configFileService.ReadScalar(configPath, "confluence", "dndev", "cert_dir");
+        var certificateSubjectName = _configFileService.ReadScalar(configPath, "confluence", "dndev", "certificate_subject_name");
         var dryRun = bool.TryParse(_configFileService.ReadScalar(configPath, "system", "dry_run"), out var d) && d;
 
         var userId = Environment.GetEnvironmentVariable("ROCKETCHAT_USER_ID");
@@ -42,7 +42,7 @@ public sealed class CSharpPostRocketChatStep
         }
 
         writeLog(">> Rocket.Chat へメッセージを送信します");
-        await PostMessageAsync(rcUrl!, rcRoom!, userId, token, certDir, message, cancellationToken);
+        await PostMessageAsync(rcUrl!, rcRoom!, userId, token, certificateSubjectName, message, cancellationToken);
         writeLog("[OK] Rocket.Chat への通知が完了しました");
         return 0;
     }
@@ -68,37 +68,88 @@ public sealed class CSharpPostRocketChatStep
         string roomName,
         string userId,
         string token,
-        string? certDir,
+        string? certificateSubjectName,
         string message,
         CancellationToken cancellationToken)
     {
         using var handler = new HttpClientHandler();
         handler.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
 
-        if (!string.IsNullOrWhiteSpace(certDir))
+        X509Certificate2? clientCertificate = null;
+        if (!string.IsNullOrWhiteSpace(certificateSubjectName))
         {
-            var certPath = Path.Combine(certDir, "client.cert");
-            var keyPath = Path.Combine(certDir, "client.key");
-            if (File.Exists(certPath) && File.Exists(keyPath))
+            clientCertificate = ClientCertificateLoader.LoadRequired(certificateSubjectName);
+            if (clientCertificate is null)
             {
-                var clientCert = X509Certificate2.CreateFromPemFile(certPath, keyPath);
-                handler.ClientCertificates.Add(clientCert);
+                throw new InvalidOperationException(
+                    "Windows証明書ストアに" +
+                    "有効な秘密鍵付きクライアント証明書が" +
+                    "見つかりません。" +
+                    Environment.NewLine +
+                    "証明書名: " +
+                    certificateSubjectName +
+                    Environment.NewLine +
+                    "保存先: 現在のユーザー / 個人");
             }
+
+            handler.ClientCertificateOptions = ClientCertificateOption.Manual;
+            handler.ClientCertificates.Add(clientCertificate);
         }
 
-        using var client = new HttpClient(handler);
-        client.BaseAddress = new Uri(serverUrl.TrimEnd('/') + "/");
-        client.DefaultRequestHeaders.Add("X-User-Id", userId);
-        client.DefaultRequestHeaders.Add("X-Auth-Token", token);
-
-        var payload = new { channel = roomName, text = message };
-        var response = await client.PostAsJsonAsync("api/v1/chat.postMessage", payload, cancellationToken);
-        response.EnsureSuccessStatusCode();
-
-        var resultJson = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: cancellationToken);
-        if (resultJson.TryGetProperty("success", out var success) && !success.GetBoolean())
+        try
         {
-            throw new InvalidOperationException($"Rocket.Chat 送信エラー: {resultJson}");
+            using var client =
+                new HttpClient(
+                    handler);
+
+            client.BaseAddress =
+                new Uri(
+                    serverUrl.TrimEnd('/') +
+                    "/");
+
+            client.DefaultRequestHeaders.Add(
+                "X-User-Id",
+                userId);
+
+            client.DefaultRequestHeaders.Add(
+                "X-Auth-Token",
+                token);
+
+            var payload =
+                new
+                {
+                    channel =
+                        roomName,
+
+                    text =
+                        message,
+                };
+
+            using var response =
+                await client.PostAsJsonAsync(
+                    "api/v1/chat.postMessage",
+                    payload,
+                    cancellationToken);
+
+            var responseBody =
+                await response.Content
+                    .ReadAsStringAsync(
+                        cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new HttpRequestException(
+                    "Rocket.Chatへの通知に失敗しました。" +
+                    Environment.NewLine +
+                    $"HTTP status: {(int)response.StatusCode} " +
+                    response.StatusCode +
+                    Environment.NewLine +
+                    responseBody);
+            }
+        }
+        finally
+        {
+            clientCertificate?.Dispose();
         }
     }
 
