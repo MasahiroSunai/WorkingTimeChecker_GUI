@@ -23,11 +23,26 @@ GUIから実行する処理、設定ファイル、認証情報を管理でき�
 
 ## 動作環境
 
+### 利用者PC
+
+- Windows 10またはWindows 11
+- x64環境
+- Windows PowerShell 5.1以上
+- Salesforce CLI
+- Microsoft Outlook
+
+GUI、CLI、Runnerは自己完結型で配布するため、利用者PCへの.NET SDKのインストールは不要です。
+
+Salesforce CLIはWeb勤怠レポートの取得に使用します。初回利用時は、GUIの「アプリ設定」からSalesforceへのログインを行ってください。
+
+### 開発PC
+
 - Windows 10またはWindows 11
 - x64環境
 - .NET 10 SDK
-- Windows PowerShell 5.1以上
 - Visual Studio、または.NET 10対応の開発環境
+- Windows PowerShell 5.1以上
+- Salesforce CLI
 
 ## リポジトリ構成
 
@@ -40,10 +55,6 @@ WorkingTimeChecker_GUI
 │  ├─ Install.ps1
 │  └─ Uninstall.ps1
 │
-├─ resources
-│  ├─ python-scripts
-│  └─ requirements-runtime.lock.txt
-│
 ├─ src
 │  ├─ WorkingTimeChecker.Cli
 │  ├─ WorkingTimeChecker.Core
@@ -51,10 +62,8 @@ WorkingTimeChecker_GUI
 │  └─ WorkingTimeChecker.Runner
 │
 ├─ build-gui-release.ps1
-├─ build-release.ps1
 ├─ build-runner.ps1
 ├─ build-runtime.ps1
-├─ prepare-python-runtime.ps1
 ├─ dev.ps1
 └─ WorkingTimeChecker.slnx
 ```
@@ -64,11 +73,6 @@ WorkingTimeChecker_GUI
 次のファイルやフォルダーは、ダウンロードした外部ライブラリ、ビルド生成物、利用者固有情報のため、Gitでは管理しません。
 
 ```text
-resources/python-runtime/
-resources/python-runtime.zip
-resources/python-scripts.zip
-src/WorkingTimeChecker.Gui/Payload/runtime.zip
-src/WorkingTimeChecker.Gui/Payload/runtime-manifest.json
 artifacts/
 config.yaml
 .env
@@ -112,39 +116,16 @@ On branch main
 Your branch is up to date with 'origin/main'.
 ```
 
-### 3. Python Runtimeを準備
+### 3. Runtimeを作成
 
-Python Runtime本体とダウンロードしたPythonライブラリは、Gitに含まれていません。
-
-次を実行して、開発PC上にPython Runtimeを準備します。
-
-```powershell
-powershell.exe `
-    -NoProfile `
-    -ExecutionPolicy Bypass `
-    -File ".\prepare-python-runtime.ps1"
-```
-
-処理完了後は、次のファイルまたはフォルダーが作成されます。
-
-```text
-resources/python-runtime/
-resources/python-runtime.zip
-```
-
-これらはGitへ追加しないでください。
-
-### 4. Runtimeを作成
-
-例としてRuntime `1.0.1`を作成します。
+例としてRuntime `1.0.14`を作成します。
 
 ```powershell
 powershell.exe `
     -NoProfile `
     -ExecutionPolicy Bypass `
     -File ".\build-runtime.ps1" `
-    -RuntimeVersion "1.0.1"
-```
+    -RuntimeVersion "1.0.14"
 
 Runtime作成後、GUIプロジェクトのPayloadへ次が配置されます。
 
@@ -155,7 +136,7 @@ src/WorkingTimeChecker.Gui/Payload/runtime-manifest.json
 
 これらもRelease作成時の生成物であり、Gitでは管理しません。
 
-### 5. ソリューションをビルド
+### 4. ソリューションをビルド
 
 ```powershell
 dotnet build `
@@ -242,17 +223,11 @@ config_20261123_171815_123.yaml
 
 ## 認証情報
 
-認証情報は`.env`や`config.yaml`へ保存しません。
+ConfluenceおよびRocket.Chatの認証情報は、`.env`や`config.yaml`へ保存しません。
 
 Windows資格情報マネージャーへ保存します。
 
-GUIの「認証情報設定」から、次の9項目を登録します。
-
-### Web勤怠
-
-- ユーザーID
-- パスワード
-- TOTP秘密鍵
+GUIの「認証情報設定」から、次の6項目を登録します。
 
 ### dndev Confluence
 
@@ -269,6 +244,31 @@ GUIの「認証情報設定」から、次の9項目を登録します。
 - ユーザーID
 - 認証トークン
 
+保存済みのパスワードと認証トークンは、GUIには表示しません。
+
+### Salesforce
+
+SalesforceのOAuth認証情報は、WorkingTimeCheckerではなくSalesforce CLIが管理します。
+
+GUIの「アプリ設定」で次を設定してください。
+
+- Salesforce接続先エイリアス
+- SalesforceログインURL
+- SalesforceレポートID
+- Salesforce CLIタイムアウト秒
+
+初回利用時は「Salesforceへログイン」を実行し、ブラウザー上で認証します。
+
+設定例:
+
+```yaml
+salesforce:
+    target_org: 'attendance-org'
+    instance_url: 'https://your-domain.my.salesforce.com'
+    report_id: '00Oxxxxxxxxxxxx'
+    timeout_seconds: 60
+```
+
 認証情報の実値をGit、設定サンプル、ログ、READMEへ記載しないでください。
 
 ## GUIの使い方
@@ -280,10 +280,11 @@ GUIの「認証情報設定」から、次の9項目を登録します。
 - 基本設定
 - ファイルパス
 - Confluence設定
-- Web勤怠設定
+- Salesforce設定
 - Rocket.Chat設定
-- Selenium詳細設定
 - 本番実行とテスト実行の切り替え
+- Salesforce CLIへのログイン
+- Salesforce CLIの接続状態確認
 
 保存前に入力値を検査し、現在の設定をバックアップします。
 
@@ -297,13 +298,17 @@ GUIの「認証情報設定」から、次の9項目を登録します。
 
 本番処理を実行する前に、メイン画面の「設定を検証」を実行してください。
 
-確認対象の例:
+主な確認対象:
 
 - `config.yaml`が存在する
 - Runtimeが利用できる
-- Windows資格情報マネージャーに必要項目が登録されている
-- 工数集計ファイルを参照できる
-- 必須のファイルパスが設定されている
+- Windows資格情報マネージャーに必要な6項目が登録されている
+- 工数集計ブックを参照できる
+- 対象年月と月度シートが正しい
+- Salesforce CLIがインストールされている
+- Salesforce接続先へ接続できる
+- 指定したSalesforceレポートへアクセスできる
+- 必須ファイルパスが設定されている
 
 ## Release構成のビルド
 
@@ -315,24 +320,26 @@ dotnet build `
 
 ## Release配布物の作成
 
-例として、GUI `1.0.4`、Runtime `1.0.1`の配布物を作成します。
+例として、GUI `1.0.6`、Runtime `1.0.14`の配布物を作成します。
 
 ```powershell
 powershell.exe `
     -NoProfile `
     -ExecutionPolicy Bypass `
     -File ".\build-gui-release.ps1" `
-    -GuiVersion "1.0.4" `
-    -RuntimeVersion "1.0.1" `
+    -GuiVersion "1.0.6" `
+    -RuntimeVersion "1.0.14" `
     -RuntimeIdentifier "win-x64"
 ```
 
 生成先:
 
 ```text
-artifacts/WorkingTimeChecker_1.0.4_win-x64
-artifacts/WorkingTimeChecker_1.0.4_win-x64.zip
+artifacts/WorkingTimeChecker_1.0.6_win-x64
+artifacts/WorkingTimeChecker_1.0.6_win-x64.zip
 ```
+
+GUIとRuntimeの番号は、実際に次回リリースへ指定する値に合わせてください。
 
 Release作成時には次を確認します。
 
@@ -484,8 +491,6 @@ git log `
 ```powershell
 git ls-files |
 Where-Object {
-    $_ -match '^resources/python-runtime' -or
-    $_ -match '^resources/python-scripts\.zip$' -or
     $_ -match '^src/WorkingTimeChecker\.Gui/Payload/runtime' -or
     $_ -match '(^|/)config\.yaml$' -or
     $_ -match '(^|/)\.env($|\.)' -or
@@ -510,39 +515,24 @@ git grep `
 
 何も表示されなければ正常です。
 
-## 開発用ブランチ
+## 外部ツールとライセンス
 
-構造変更やMVVM化は、`main`へ直接実装せず、作業ブランチで行います。
+WorkingTimeCheckerは次の外部ツールやサービスを使用します。
 
-```powershell
-git switch `
-    -c `
-    "refactor/mvvm-and-core-structure"
-```
+- Salesforce CLI
+- Microsoft Outlook
+- Confluence REST API
+- Rocket.Chat REST API
+- .NETおよびNuGetパッケージ
 
-リファクタリングは次の順序で進めます。
+Release前に次を確認してください。
 
-1. クリーンcloneからのビルド確認
-2. Core直下のクラスを役割別フォルダーへ整理
-3. Config処理を`Core/Configuration`へ移動
-4. `SettingsWindow`をMVVM化
-5. `CredentialSettingsWindow`をMVVM化
-6. `MainWindow`をMVVM化
-7. nullable警告を解消
-8. Release配布物を再作成して回帰確認
-
-## 外部ライブラリとライセンス
-
-Python RuntimeとPythonの外部ライブラリはGitへ直接登録しません。
-
-配布物へ同梱する場合は、次を確認してください。
-
-- Python本体のライセンス
-- 各Pythonパッケージのライセンス
-- 各`.dist-info`内のライセンス文書
-- バイナリへ含まれる追加ライブラリのライセンス
+- 使用しているNuGetパッケージのライセンス
+- Salesforce CLIの社内利用条件
 - 社内のOSS利用ルール
 - 必要な著作権表示と免責事項
+
+Salesforce CLIは配布ZIPへ同梱しません。利用者PCへ公式インストーラーで別途導入してください。
 
 完成した配布ZIPは通常のGitコミットへ含めず、GitHub Releasesなどで管理します。
 
@@ -551,7 +541,8 @@ Python RuntimeとPythonの外部ライブラリはGitへ直接登録しません
 - 実際のパスワードやトークンをソースへ書かない
 - 実設定の`config.yaml`をGitへ登録しない
 - `.env`をGitへ登録しない
-- Python Runtimeや生成ZIPをGitへ登録しない
+- Salesforceのアクセストークンをログへ出力しない
+- クライアント証明書や秘密鍵を配布ZIPへ含めない
 - 最初はテスト実行を使用する
 - 設定検証後に本番実行へ切り替える
 - Release前に秘密情報の混入検査を行う

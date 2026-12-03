@@ -39,7 +39,7 @@ public partial class SettingsWindowViewModel : ObservableObject
         ["confluence.dndev.url"] = "dndev URL",
         ["confluence.dndev.download_page_id"] = "dndev 取得ページID",
         ["confluence.dndev.upload_page_id"] = "dndev 更新ページID",
-        ["confluence.dndev.cert_dir"] = "dndev 証明書フォルダー",
+        ["confluence.dndev.certificate_subject_name"] = "dndev クライアント証明書名",
         ["confluence.geniie.url"] = "geniie URL",
         ["confluence.geniie.download_page_id"] = "geniie 取得ページID",
         ["confluence.geniie.upload_page_id"] = "geniie 更新ページID",

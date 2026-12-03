@@ -89,19 +89,6 @@ public sealed class AggregationReadBackValidator
         {
             if (!File.Exists(member.WorkbookPath))
             {
-                readErrors.Add(
-                    new AggregationReadBackError(
-                        EmployeeNumber:
-                            member.EmployeeNumber,
-                        FullName:
-                            member.FullName,
-                        WorkbookPath:
-                            member.WorkbookPath,
-                        Message:
-                            "個人工数表が見つかりません。"
-                    )
-                );
-
                 continue;
             }
 

@@ -222,6 +222,11 @@ public sealed class RuntimeInstaller
                 "[OK] Runtimeを有効化しました: " +
                 manifest.RuntimeVersion);
 
+            DeleteOldRuntimeDirectories(
+                ApplicationPaths.RuntimeDirectory,
+                manifest.RuntimeVersion,
+                writeLog);
+
             return new RuntimeInstallResult(
                 RuntimeVersion:
                     manifest.RuntimeVersion,
@@ -762,5 +767,71 @@ public sealed class RuntimeInstaller
             Environment.NewLine +
             $"移動先: {destinationDirectory}",
             lastException);
+    }
+
+    private static void DeleteOldRuntimeDirectories(
+        string runtimeRootDirectory,
+        string activeRuntimeVersion,
+        Action<string> writeLog)
+    {
+        if (!Directory.Exists(
+                runtimeRootDirectory))
+        {
+            return;
+        }
+
+        foreach (var directory in
+                 Directory.EnumerateDirectories(
+                     runtimeRootDirectory))
+        {
+            var directoryName =
+                Path.GetFileName(
+                    directory);
+
+            // 現在有効なRuntimeは残します。
+            if (string.Equals(
+                    directoryName,
+                    activeRuntimeVersion,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            // 1.0.14のようなバージョンフォルダーだけ削除します。
+            // Pythonなど不明なフォルダーはここでは触りません。
+            if (!Version.TryParse(
+                    directoryName,
+                    out _))
+            {
+                continue;
+            }
+
+            try
+            {
+                Directory.Delete(
+                    directory,
+                    recursive: true);
+
+                writeLog(
+                    "[OK] 旧Runtimeを削除しました: " +
+                    directoryName);
+            }
+            catch (IOException exception)
+            {
+                writeLog(
+                    "[WARN] 旧Runtimeを削除できませんでした: " +
+                    directoryName +
+                    " / " +
+                    exception.Message);
+            }
+            catch (UnauthorizedAccessException exception)
+            {
+                writeLog(
+                    "[WARN] 旧Runtimeを削除できませんでした: " +
+                    directoryName +
+                    " / " +
+                    exception.Message);
+            }
+        }
     }
 }

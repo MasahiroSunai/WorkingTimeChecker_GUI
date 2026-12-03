@@ -81,35 +81,17 @@ public sealed class WorkloadAggregationRunner
 
         foreach (var member in settings.Members)
         {
-            if (!File.Exists(
-                    member.WorkbookPath))
+            if (!File.Exists(member.WorkbookPath))
             {
                 missingFileCount++;
 
-                errors.Add(
-                    new WorkloadAggregationError(
-                        MemberConfigRow:
-                            member.RowNumber,
-                        EmployeeNumber:
-                            member.EmployeeNumber,
-                        FullName:
-                            member.FullName,
-                        WorkbookPath:
-                            member.WorkbookPath,
-                        ErrorType:
-                            "MissingFile",
-                        Message:
-                            "個人工数表が見つかりません。"
-                    )
-                );
-
+                // MissingFile はスキップ扱いとし、致命的 errors には追加しない
                 writeLog(
                     $"[SKIP] " +
                     $"{member.EmployeeNumber} " +
                     $"{member.FullName}: " +
-                    "ファイルなし"
+                    "ファイルなし (スキップ)"
                 );
-
                 continue;
             }
 

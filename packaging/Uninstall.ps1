@@ -26,6 +26,14 @@ $runnerDirectory = Join-Path `
     $applicationDataDirectory `
     "Runner"
 
+$runtimeDirectory = Join-Path `
+    $applicationDataDirectory `
+    "Runtime"
+
+$tempDirectory = Join-Path `
+    $applicationDataDirectory `
+    "Temp"
+
 $desktopDirectory =
     [Environment]::GetFolderPath(
         [Environment+SpecialFolder]::DesktopDirectory
@@ -155,6 +163,8 @@ else {
     foreach ($directory in @(
         $applicationDirectory
         $runnerDirectory
+        $runtimeDirectory
+        $tempDirectory
     )) {
         if (Test-Path -LiteralPath $directory) {
             Remove-Item `
@@ -164,14 +174,14 @@ else {
         }
     }
 
-    Write-Host "[OK] GUIとRunnerを削除しました"
+    Write-Host "[OK] GUI、Runner、Runtime、Tempを削除しました"
     Write-Host ""
-    Write-Host "次のデータは維持しています:"
+    Write-Host "次の利用者データは維持しています:"
     Write-Host "  Config"
     Write-Host "  Logs"
-    Write-Host "  Runtime"
     Write-Host "  State"
-    Write-Host "  Windows資格情報マネージャーの9項目"
+    Write-Host "  Windows資格情報マネージャーの6項目"
+    Write-Host "  Salesforce CLIのログイン情報"
 }
 
 Write-Host ""

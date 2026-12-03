@@ -77,7 +77,7 @@ public static class ApplicationPaths
             "Logs");
 
     /// <summary>
-    /// CLIや内蔵Pythonを保存するフォルダーです。
+    /// CLIを保存するフォルダーです。
     /// </summary>
     public static string RuntimeDirectory =>
         Path.Combine(

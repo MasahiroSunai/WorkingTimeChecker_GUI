@@ -28,9 +28,17 @@ public sealed class AggregationSettingsReader
             );
         }
 
+        using var stream =
+            new FileStream(
+                workbookPath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete
+            );
+
         using var document =
             SpreadsheetDocument.Open(
-                workbookPath,
+                stream,
                 isEditable: false
             );
 

@@ -1,9 +1,7 @@
-using System.Diagnostics;
 using System.Text;
 using WorkingTimeChecker.Core.Configuration;
 using WorkingTimeChecker.Core.Execution;
 using WorkingTimeChecker.Core.Logging;
-using WorkingTimeChecker.Core.Runtime;
 using WorkingTimeChecker.Core.Security;
 
 Console.OutputEncoding =
@@ -99,29 +97,6 @@ try
             "[INFO] .env移行元はありません。");
     }
 
-    var embeddedPythonScriptsSize =
-        EmbeddedResourceChecker
-            .GetPythonScriptsSize();
-
-    logger.WriteLine(
-        "[OK] 組み込みPythonスクリプトを確認しました: " +
-        $"{embeddedPythonScriptsSize:N0} bytes");
-
-    var runtimeExtractor =
-        new RuntimeExtractor();
-
-    var pythonScriptsDirectory =
-        runtimeExtractor
-            .EnsurePythonScriptsExtracted(
-                logger.WriteLine);
-
-    var pythonRuntimeExtractor =
-        new PythonRuntimeExtractor();
-
-    var pythonExecutablePath =
-        pythonRuntimeExtractor.EnsureExtracted(
-            logger.WriteLine);
-
     var credentialBootstrapper =
         new EnvironmentCredentialBootstrapper();
 
@@ -134,14 +109,8 @@ try
         "[OK] 認証情報をプロセス環境変数へ設定しました: " +
         $"{loadedCredentialCount}項目");
 
-    var pythonRunner =
-        new PythonRunner();
-
     var jobRunner =
-        new JobRunner(
-            pythonRunner,
-            pythonScriptsDirectory,
-            pythonExecutablePath);
+        new JobRunner();
 
     int exitCode;
 
@@ -217,160 +186,20 @@ catch (Exception exception)
     return 1;
 }
 
-static async Task<int> RunRuntimeCheckAsync(
+static Task<int> RunRuntimeCheckAsync(
     AppLogger logger,
     CancellationToken cancellationToken)
 {
+    cancellationToken
+        .ThrowIfCancellationRequested();
+
     logger.WriteLine(
         "実行モード: Runtime確認");
 
-    var embeddedPythonScriptsSize =
-        EmbeddedResourceChecker
-            .GetPythonScriptsSize();
-
-    if (embeddedPythonScriptsSize <= 0)
-    {
-        logger.WriteError(
-            "[NG] 組み込みPythonスクリプトが空です。");
-
-        return 1;
-    }
-
     logger.WriteLine(
-        "[OK] 組み込みPythonスクリプト: " +
-        $"{embeddedPythonScriptsSize:N0} bytes");
+        "[OK] C# Runtime確認完了");
 
-    var runtimeExtractor =
-        new RuntimeExtractor();
-
-    var pythonScriptsDirectory =
-        runtimeExtractor
-            .EnsurePythonScriptsExtracted(
-                logger.WriteLine);
-
-    if (!Directory.Exists(
-            pythonScriptsDirectory))
-    {
-        logger.WriteError(
-            "[NG] Pythonスクリプトの展開先がありません。");
-
-        return 1;
-    }
-
-    logger.WriteLine(
-        "[OK] Pythonスクリプト展開先: " +
-        pythonScriptsDirectory);
-
-    var pythonRuntimeExtractor =
-        new PythonRuntimeExtractor();
-
-    var pythonExecutablePath =
-        pythonRuntimeExtractor.EnsureExtracted(
-            logger.WriteLine);
-
-    if (!File.Exists(
-            pythonExecutablePath))
-    {
-        logger.WriteError(
-            "[NG] 内蔵Pythonが見つかりません。");
-
-        return 1;
-    }
-
-    logger.WriteLine(
-        "[OK] Python実行ファイル: " +
-        pythonExecutablePath);
-
-    var startInfo =
-        new ProcessStartInfo
-        {
-            FileName =
-                pythonExecutablePath,
-
-            UseShellExecute =
-                false,
-
-            RedirectStandardOutput =
-                true,
-
-            RedirectStandardError =
-                true,
-
-            CreateNoWindow =
-                true,
-
-            StandardOutputEncoding =
-                Encoding.UTF8,
-
-            StandardErrorEncoding =
-                Encoding.UTF8,
-        };
-
-    startInfo.ArgumentList.Add(
-        "--version");
-
-    using var process =
-        new Process
-        {
-            StartInfo =
-                startInfo,
-        };
-
-    if (!process.Start())
-    {
-        logger.WriteError(
-            "[NG] 内蔵Pythonを起動できませんでした。");
-
-        return 1;
-    }
-
-    var standardOutputTask =
-        process.StandardOutput
-            .ReadToEndAsync(
-                cancellationToken);
-
-    var standardErrorTask =
-        process.StandardError
-            .ReadToEndAsync(
-                cancellationToken);
-
-    await process.WaitForExitAsync(
-        cancellationToken);
-
-    var standardOutput =
-        (await standardOutputTask)
-            .Trim();
-
-    var standardError =
-        (await standardErrorTask)
-            .Trim();
-
-    var versionText =
-        !string.IsNullOrWhiteSpace(
-            standardOutput)
-            ? standardOutput
-            : standardError;
-
-    if (!string.IsNullOrWhiteSpace(
-            versionText))
-    {
-        logger.WriteLine(
-            "[OK] " + versionText);
-    }
-
-    if (process.ExitCode != 0)
-    {
-        logger.WriteError(
-            "[NG] 内蔵Pythonの確認に失敗しました。" +
-            $"終了コード: {process.ExitCode}");
-
-        return process.ExitCode;
-    }
-
-    logger.WriteLine(
-        "===== [OK] Runtime確認完了 =====");
-
-    return 0;
+    return Task.FromResult(0);
 }
 
 static CommandOptions ParseArguments(

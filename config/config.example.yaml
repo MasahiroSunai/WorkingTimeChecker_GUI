@@ -17,7 +17,7 @@ confluence:
     url: https://your.confluence.example/wiki
     download_page_id: 123456789        # 添付ダウンロード元ページID
     upload_page_id: 987654321          # 結果出力先ページID
-    cert_dir: C:/path/to/confluence/cert
+    certificate_subject_name: 'xxxx'   # 証明書の名前
   geniie:
     url: https://wiki.example.net
     download_page_id: 111111111

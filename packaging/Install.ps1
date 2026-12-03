@@ -80,6 +80,26 @@ $installedConfigPath = Join-Path `
     $configDirectory `
     "config.yaml"
 
+$legacyPythonDirectory = Join-Path `
+    $runtimeDirectory `
+    "Python"
+
+$legacyScriptsDirectory = Join-Path `
+    $runtimeDirectory `
+    "Scripts"
+
+$legacyPythonVersionPath = Join-Path `
+    $runtimeDirectory `
+    ".python-version"
+
+$legacyScriptsHashPath = Join-Path `
+    $runtimeDirectory `
+    ".scripts-hash"
+
+$legacyScriptsVersionPath = Join-Path `
+    $runtimeDirectory `
+    ".scripts-version"
+
 $desktopDirectory =
     [Environment]::GetFolderPath(
         [Environment+SpecialFolder]::DesktopDirectory
@@ -232,11 +252,51 @@ Assert-FileExists `
 Get-Process `
     -Name "WorkingTimeChecker.Gui",
           "WorkingTimeChecker.Cli",
-          "WorkingTimeChecker.Runner" `
+          "WorkingTimeChecker.Runner",
+          "python",
+          "pythonw" `
     -ErrorAction SilentlyContinue |
 Stop-Process `
     -Force `
     -ErrorAction SilentlyContinue
+
+Write-Host ">> 旧Python Runtimeを確認します"
+
+foreach ($legacyPath in @(
+    $legacyPythonDirectory
+    $legacyScriptsDirectory
+    $legacyPythonVersionPath
+    $legacyScriptsHashPath
+    $legacyScriptsVersionPath
+)) {
+    if (-not (Test-Path -LiteralPath $legacyPath)) {
+        continue
+    }
+
+    try {
+        Remove-Item `
+            -LiteralPath $legacyPath `
+            -Recurse `
+            -Force `
+            -ErrorAction Stop
+
+        Write-Host (
+            "[OK] 旧Python関連データを削除しました: " +
+            $legacyPath
+        )
+    }
+    catch {
+        throw (
+            "旧Python関連データを削除できませんでした。" +
+            [Environment]::NewLine +
+            "対象: " +
+            $legacyPath +
+            [Environment]::NewLine +
+            "詳細: " +
+            $_.Exception.Message
+        )
+    }
+}
 
 if (Test-Path -LiteralPath $legacyApplicationDataDirectory) {
     Write-Host ">> 旧Runtimeフォルダーを削除します"
