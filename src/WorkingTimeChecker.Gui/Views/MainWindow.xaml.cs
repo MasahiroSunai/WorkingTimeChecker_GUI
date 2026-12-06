@@ -5,10 +5,25 @@ using WorkingTimeChecker.Gui.ViewModels;
 
 namespace WorkingTimeChecker.Gui;
 
+/// <summary>
+/// 処理ステップの選択、実行、キャンセル、
+/// 実行ログの確認を行うメイン画面です。
+/// </summary>
 public partial class MainWindow : Window
 {
     private readonly MainWindowViewModel _viewModel;
 
+    /// <summary>
+    /// Runtime情報と起動ログを使用してメイン画面を初期化します。
+    /// </summary>
+    /// <param name="configCopied">
+    /// 初期設定ファイルをコピーした場合はtrueです。
+    /// </param>
+    /// <param name="runtimeInstallResult">Runtimeの導入結果です。</param>
+    /// <param name="startupMessages">起動処理中に記録されたメッセージです。</param>
+    /// <exception cref="ArgumentNullException">
+    /// runtimeInstallResultまたはstartupMessagesがnullの場合に発生します。
+    /// </exception>
     public MainWindow(bool configCopied, RuntimeInstallResult runtimeInstallResult, IReadOnlyList<string> startupMessages)
     {
         ArgumentNullException.ThrowIfNull(runtimeInstallResult);

@@ -1,130 +1,76 @@
 ﻿namespace WorkingTimeChecker.Core.Security;
 
 /// <summary>
-/// CLI起動時の資格情報読込と
-/// .envからの初回移行を管理します。
+/// Windows資格情報マネージャーから認証情報を読み込み、
+/// 現在のプロセス環境変数へ設定します。
 /// </summary>
 public sealed class EnvironmentCredentialBootstrapper
 {
-    private readonly EnvironmentCredentialProvider
-        _provider;
-
-    private readonly EnvironmentCredentialMigrationService
-        _migrationService;
+    /// <summary>
+    /// Windows資格情報マネージャーから認証情報を読み込む
+    /// プロバイダーです。
+    /// </summary>
+    private readonly EnvironmentCredentialProvider _provider;
 
     /// <summary>
-    /// 資格情報初期化処理を作成します。
+    /// 既定の資格情報プロバイダーを使用して初期化します。
     /// </summary>
     public EnvironmentCredentialBootstrapper()
-        : this(
-            new EnvironmentCredentialProvider(),
-            new EnvironmentCredentialMigrationService())
+        : this(new EnvironmentCredentialProvider())
     {
-    }
-
-    internal EnvironmentCredentialBootstrapper(
-        EnvironmentCredentialProvider provider,
-        EnvironmentCredentialMigrationService migrationService)
-    {
-        ArgumentNullException.ThrowIfNull(
-            provider);
-
-        ArgumentNullException.ThrowIfNull(
-            migrationService);
-
-        _provider =
-            provider;
-
-        _migrationService =
-            migrationService;
     }
 
     /// <summary>
-    /// 資格情報をプロセス環境変数へ設定します。
-    /// 未移行の場合は.envから初回移行します。
+    /// 指定された資格情報プロバイダーを使用して初期化します。
     /// </summary>
-    /// <param name="envFilePath">
-    /// 移行元として使用できる.envのパスです。
+    /// <param name="provider">
+    /// Windows資格情報を読み込むプロバイダーです。
     /// </param>
-    /// <param name="writeLog">
-    /// 状態を出力する処理です。
-    /// </param>
-    /// <returns>
-    /// 環境変数へ設定した件数です。
-    /// </returns>
-    public int LoadOrMigrate(
-        string? envFilePath,
-        Action<string>? writeLog = null)
+    /// <exception cref="ArgumentNullException">
+    /// providerがnullの場合に発生します。
+    /// </exception>
+    internal EnvironmentCredentialBootstrapper(
+        EnvironmentCredentialProvider provider)
     {
-        writeLog ??=
-            _ => { };
+        _provider = provider
+            ?? throw new ArgumentNullException(nameof(provider));
+    }
 
-        if (_provider.IsComplete())
-        {
-            var loadedCount =
-                _provider.LoadIntoCurrentProcess();
+    /// <summary>
+    /// 必須認証情報を現在のプロセス環境変数へ設定します。
+    /// </summary>
+    /// <param name="writeLog">
+    /// 処理状況を出力するログ処理です。
+    /// </param>
+    /// <returns>設定した認証情報の件数です。</returns>
+    /// <exception cref="ArgumentNullException">
+    /// writeLogがnullの場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// 必須認証情報が不足している場合に発生します。
+    /// </exception>
+    public int Load(
+        Action<string> writeLog)
+    {
+        ArgumentNullException.ThrowIfNull(writeLog);
 
-            writeLog(
-                "[OK] Windows資格情報マネージャーから" +
-                $"{loadedCount}項目を読み込みました。");
+        var missingNames = _provider.GetMissingNames();
 
-            return loadedCount;
-        }
-
-        var missingNames =
-            _provider.GetMissingNames();
-
-        writeLog(
-            "[INFO] Windows資格情報マネージャーの" +
-            "不足項目を.envから移行します。");
-
-        writeLog(
-            "[INFO] 移行対象: " +
-            string.Join(
-                ", ",
-                missingNames));
-
-        if (string.IsNullOrWhiteSpace(
-                envFilePath) ||
-            !File.Exists(
-                envFilePath))
+        if (missingNames.Count > 0)
         {
             throw new InvalidOperationException(
                 "Windows資格情報マネージャーに" +
-                "不足項目があり、移行元.envもありません。" +
-                Environment.NewLine +
-                "不足項目: " +
-                string.Join(
-                    ", ",
-                    missingNames));
+                "必要な認証情報が登録されていません: " +
+                string.Join(", ", missingNames));
         }
 
-        var migrationResult =
-            _migrationService.MigrateIfNeeded(
-                envFilePath);
-
-        writeLog(
-            "[OK] .envからWindows資格情報マネージャーへ" +
-            $"{migrationResult.MigratedCount}項目を移行しました。");
-
-        if (migrationResult.AlreadyRegisteredCount > 0)
-        {
-            writeLog(
-                "[OK] 既に登録済み: " +
-                migrationResult.AlreadyRegisteredCount +
-                "項目");
-        }
-
-        var loadedAfterMigration =
+        var loadedCount =
             _provider.LoadIntoCurrentProcess();
 
         writeLog(
             "[OK] Windows資格情報マネージャーから" +
-            $"{loadedAfterMigration}項目を読み込みました。");
+            $"{loadedCount}項目を読み込みました。");
 
-        writeLog(
-            "[INFO] 移行元.envは自動削除していません。");
-
-        return loadedAfterMigration;
+        return loadedCount;
     }
 }

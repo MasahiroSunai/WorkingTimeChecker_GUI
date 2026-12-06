@@ -3,8 +3,13 @@
 namespace WorkingTimeChecker.Core.Application;
 
 /// <summary>
-/// アプリケーションが使用する保存先を管理します。
+/// WorkingTimeCheckerが使用するアプリケーションデータの
+/// 保存先を一元管理します。
 /// </summary>
+/// <remarks>
+/// 設定、ログ、Runtime、状態ファイル、差異HTMLレポートは、
+/// LocalAppData内の製品フォルダー配下へ保存します。
+/// </remarks>
 public static class ApplicationPaths
 {
     /// <summary>
@@ -20,13 +25,14 @@ public static class ApplicationPaths
         "WorkingTimeChecker";
 
     /// <summary>
-    /// 実行中のアプリケーションに登録された会社名です。
+    /// アプリケーションデータの保存先に使用する会社名を取得します。
     /// </summary>
     public static string CompanyName =>
         GetCompanyName();
 
     /// <summary>
-    /// LocalAppData内のアプリケーション保存先です。
+    /// WorkingTimeCheckerの設定、ログ、Runtime、状態データを保存する
+    /// LocalAppData配下のルートフォルダーを取得します。
     /// </summary>
     public static string ApplicationDataDirectory =>
         Path.Combine(
@@ -52,15 +58,6 @@ public static class ApplicationPaths
             "config.yaml");
 
     /// <summary>
-    /// 認証情報を保存した.envファイルです。
-    /// 資格情報マネージャー移行までの暫定保存先です。
-    /// </summary>
-    public static string EnvFilePath =>
-        Path.Combine(
-            ConfigDirectory,
-            ".env");
-
-    /// <summary>
     /// 設定ファイルのバックアップ先です。
     /// </summary>
     public static string ConfigBackupDirectory =>
@@ -77,7 +74,7 @@ public static class ApplicationPaths
             "Logs");
 
     /// <summary>
-    /// CLIを保存するフォルダーです。
+    /// バージョン別CLI Runtimeを保存するルートフォルダーを取得します。
     /// </summary>
     public static string RuntimeDirectory =>
         Path.Combine(
@@ -85,7 +82,8 @@ public static class ApplicationPaths
             "Runtime");
 
     /// <summary>
-    /// 実行状態やバージョン情報を保存するフォルダーです。
+    /// 有効なRuntime情報、実行状態、差異HTMLレポートなど、
+    /// アプリケーション内部の状態データを保存するフォルダーを取得します。
     /// </summary>
     public static string StateDirectory =>
         Path.Combine(
@@ -93,7 +91,7 @@ public static class ApplicationPaths
             "State");
 
     /// <summary>
-    /// 一時ファイルを保存するフォルダーです。
+    /// Runtimeの展開など、一時的な処理ファイルを保存するフォルダーを取得します。
     /// </summary>
     public static string TemporaryDirectory =>
         Path.Combine(
@@ -117,14 +115,16 @@ public static class ApplicationPaths
             "last-execution.json");
 
     /// <summary>
-    /// タスクスケジューラから起動するRunnerです。
-    /// Runnerは後続の段階で配置します。
+    /// タスクスケジューラなどから起動する固定パスのRunner実行ファイルを取得します。
     /// </summary>
     public static string RunnerExecutablePath =>
         Path.Combine(
             ApplicationDataDirectory,
             "WorkingTimeChecker.Runner.exe");
 
+    /// <summary>
+    /// 工数表とWeb勤怠の差異HTMLレポートを保存するフォルダーを取得します。
+    /// </summary>
     public static string ReportDirectory =>
         Path.Combine(
             StateDirectory,
@@ -195,6 +195,16 @@ public static class ApplicationPaths
         return directoryName;
     }
 
+    /// <summary>
+    /// 指定年月の差異HTMLレポートの保存先を取得します。
+    /// </summary>
+    /// <param name="year">対象年です。</param>
+    /// <param name="month">対象月です。</param>
+    /// <returns>差異HTMLレポートの絶対パスです。</returns>
+    /// <remarks>
+    /// ファイル名はWorkingTimeChecker_yyyyMM.htmlです。
+    /// 同じ年月のレポートは上書きされます。
+    /// </remarks>
     public static string GetReportHtmlPath(
         int year,
         int month)

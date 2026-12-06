@@ -42,6 +42,18 @@ public static class ApplicationDataInitializer
     /// 初期設定をコピーした場合はtrueです。
     /// 既存設定を使用した場合はfalseです。
     /// </returns>
+    /// <exception cref="ArgumentException">
+    /// 初期設定ファイルのパスが空の場合に発生します。
+    /// </exception>
+    /// <exception cref="FileNotFoundException">
+    /// 初期設定ファイルが存在しない場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// 初期設定ファイルが空の場合に発生します。
+    /// </exception>
+    /// <exception cref="IOException">
+    /// 初期設定ファイルを正常にコピーできない場合に発生します。
+    /// </exception>
     public static bool Initialize(
         string defaultConfigFilePath)
     {
@@ -62,6 +74,18 @@ public static class ApplicationDataInitializer
     /// 設定ファイルをコピーした場合はtrueです。
     /// 既存設定があった場合はfalseです。
     /// </returns>
+    /// <exception cref="ArgumentException">
+    /// 初期設定ファイルのパスが空の場合に発生します。
+    /// </exception>
+    /// <exception cref="FileNotFoundException">
+    /// 初期設定ファイルが存在しない場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// 初期設定ファイルが空の場合に発生します。
+    /// </exception>
+    /// <exception cref="IOException">
+    /// 初期設定ファイルを正常にコピーできない場合に発生します。
+    /// </exception>
     public static bool CopyDefaultConfigIfMissing(
         string sourceFilePath)
     {

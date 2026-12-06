@@ -6,11 +6,15 @@
 /// </summary>
 public sealed class EnvironmentCredentialProvider
 {
-    private const string CredentialUserName =
-        "environment-variable";
+    /// <summary>
+    /// Windows資格情報へ保存する固定ユーザー名です。
+    /// </summary>
+    private const string CredentialUserName = "environment-variable";
 
-    private readonly WindowsCredentialService
-        _credentialService;
+    /// <summary>
+    /// Windows資格情報の取得に使用するサービスです。
+    /// </summary>
+    private readonly WindowsCredentialService _credentialService;
 
     /// <summary>
     /// 認証情報プロバイダーを作成します。
@@ -32,18 +36,23 @@ public sealed class EnvironmentCredentialProvider
     }
 
     /// <summary>
-    /// Windows資格情報マネージャーに
-    /// 9項目すべて登録されているか確認します。
+    /// <see cref="CredentialNames.RequiredEnvironmentVariableNames"/>に定義された
+    /// 認証情報がすべて登録されているか確認します。
     /// </summary>
+    /// <returns>
+    /// 必須認証情報がすべて登録されている場合はtrueです。
+    /// </returns>
     public bool IsComplete()
     {
-        return
-            GetMissingNames().Count == 0;
+        return GetMissingNames().Count == 0;
     }
 
     /// <summary>
     /// 登録されていない環境変数名を取得します。
     /// </summary>
+    /// <returns>
+    /// 未登録またはシークレットが空の環境変数名です。
+    /// </returns>
     public IReadOnlyList<string> GetMissingNames()
     {
         var missingNames =
@@ -79,6 +88,9 @@ public sealed class EnvironmentCredentialProvider
     /// <returns>
     /// 設定した環境変数の件数です。
     /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// 必須認証情報が不足している、または取得できない場合に発生します。
+    /// </exception>
     public int LoadIntoCurrentProcess()
     {
         var missingNames =

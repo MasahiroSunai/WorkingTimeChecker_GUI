@@ -9,9 +9,13 @@ namespace WorkingTimeChecker.Core.Security;
 public static class ClientCertificateLoader
 {
     /// <summary>
-    /// 指定されたサブジェクト名に一致するクライアント証明書を取得します。
-    /// 複数存在する場合は、有効期限が最も新しい証明書を使用します。
+    /// 現在のユーザーの個人証明書ストア (CurrentUser\My) から、有効期限内で秘密鍵を保持するクライアント証明書を取得します。
+    /// 同名証明書が複数存在する場合は、有効期限終了日 (NotAfter) が最も新しいものを優先します。
     /// </summary>
+    /// <param name="subjectName">検索対象のサブジェクト名（CN等に含まれる文字列）。</param>
+    /// <returns>有効な秘密鍵付きクライアント証明書。</returns>
+    /// <exception cref="InvalidOperationException">条件を満たす証明書が存在しない場合に発生します。</exception>
+    /// <exception cref="ArgumentException">subjectNameが空の場合に発生します。</exception>
     public static X509Certificate2 LoadRequired(string subjectName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(

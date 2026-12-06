@@ -2,10 +2,52 @@
 
 namespace WorkingTimeChecker.Core.Confluence;
 
+/// <summary>
+/// dndevおよびgeniieの指定ページから工数表添付をダウンロードします。
+/// </summary>
 public sealed class CSharpConfluenceDownloadStep
 {
+    /// <summary>
+    /// Confluence接続先、ページID、対象年月、保存先を読み取るサービスです。
+    /// </summary>
     private readonly ConfigFileService _configFileService = new();
 
+    /// <summary>
+    /// Confluence添付取得ステップを実行します。
+    /// </summary>
+    /// <remarks>
+    /// dndevを先に処理し、成功後にgeniieを処理します。
+    /// 各サイトの通信は最大3回まで再試行します。
+    /// </remarks>
+    /// <param name="configPath">
+    /// 実行時に使用するconfig.yamlのパスです。
+    /// </param>
+    /// <param name="writeLog">
+    /// 処理状況を出力するログ処理です。
+    /// </param>
+    /// <param name="cancellationToken">
+    /// 処理のキャンセルトークンです。
+    /// </param>
+    /// <returns>正常終了時は0です。</returns>
+    /// <exception cref="ArgumentException">
+    /// configPathが空の場合に発生します。
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    /// writeLogがnullの場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidDataException">
+    /// 必須設定または対象年月の形式が不正な場合に発生します。
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// 処理がキャンセルされた場合に発生します。
+    /// </exception>
+    /// <exception cref="HttpRequestException">
+    /// 外部サービスへのHTTP要求に失敗した場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Confluenceの認証情報が不足している、または
+    /// 再試行後も添付ファイルを取得できない場合に発生します。
+    /// </exception>
     public async Task<int> RunAsync(
         string configPath,
         Action<string> writeLog,

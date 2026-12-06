@@ -1,7 +1,7 @@
 ﻿namespace WorkingTimeChecker.Core.Application;
 
 /// <summary>
-/// 現在使用するRuntimeの状態を表します。
+/// 現在有効なCLI Runtimeのバージョンと実行ファイル情報を表します。
 /// </summary>
 /// <param name="SchemaVersion">
 /// 状態ファイル形式のバージョンです。

@@ -11,6 +11,10 @@ using WorkingTimeChecker.Gui.Services;
 
 namespace WorkingTimeChecker.Gui.ViewModels;
 
+/// <summary>
+/// config.yamlの読込み、入力検証、バックアップ、保存、
+/// Salesforce CLI接続操作を管理します。
+/// </summary>
 public partial class SettingsWindowViewModel : ObservableObject
 {
     private const string DryRunKey = "system.dry_run";
@@ -64,17 +68,29 @@ public partial class SettingsWindowViewModel : ObservableObject
 
     private readonly Dictionary<string, SettingItemViewModel> _itemMap = new(StringComparer.Ordinal);
 
+    /// <summary>基本設定項目を取得します。</summary>
     public ObservableCollection<SettingItemViewModel> SystemSettings { get; } = [];
+
+    /// <summary>ファイルパス設定項目を取得します。</summary>
     public ObservableCollection<SettingItemViewModel> PathsSettings { get; } = [];
+
+    /// <summary>Confluence設定項目を取得します。</summary>
     public ObservableCollection<SettingItemViewModel> ConfluenceSettings { get; } = [];
+
+    /// <summary>Web勤怠および通知サービスの設定項目を取得します。</summary>
     public ObservableCollection<SettingItemViewModel> ServiceSettings { get; } = [];
+
+    /// <summary>設定が正常に保存された場合はtrueです。</summary>
+    public bool SettingsSaved { get; private set; }
+
+    /// <summary>画面を閉じる要求が発生したときに通知します。</summary>
+    public event Action? CloseRequested;
 
     [ObservableProperty]
     private string salesforceStatusText = "未確認";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(
-        nameof(CanRunSalesforceOperation))]
+    [NotifyPropertyChangedFor(nameof(CanRunSalesforceOperation))]
     private bool isSalesforceOperationRunning;
 
     [ObservableProperty]
@@ -83,13 +99,28 @@ public partial class SettingsWindowViewModel : ObservableObject
     [ObservableProperty]
     private bool canSave = true;
 
+    /// <summary>
+    /// Salesforce CLI接続操作が実行可能な場合はtrueです。
+    /// </summary>
     public bool CanRunSalesforceOperation => !IsSalesforceOperationRunning;
 
-    public bool SettingsSaved { get; private set; }
-    public event Action? CloseRequested;
-
+    /// <summary>
+    /// 指定されたconfig.yamlを読み込み、設定編集画面を初期化します。
+    /// </summary>
+    /// <param name="configPath">編集するconfig.yamlのパスです。</param>
+    /// <param name="dialogService">
+    /// ダイアログ表示サービスです。
+    /// nullの場合は<see cref="WindowsDialogService"/>を使用します。
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// configPathが空の場合に発生します。
+    /// </exception>
+    /// <exception cref="FileNotFoundException">
+    /// config.yamlが存在しない場合に発生します。
+    /// </exception>
     public SettingsWindowViewModel(string configPath, IDialogService? dialogService = null)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
         _configPath = Path.GetFullPath(configPath);
         _dialogService = dialogService ?? new WindowsDialogService();
         _configValidationService = new ConfigValidationService(_configFileService);
@@ -97,6 +128,13 @@ public partial class SettingsWindowViewModel : ObservableObject
         LoadSettings();
     }
 
+    /// <summary>
+    /// config.yamlを再読み込みし、画面上の設定項目を更新します。
+    /// </summary>
+    /// <remarks>
+    /// 読込みに失敗した場合、保存を無効化して
+    /// エラーダイアログを表示します。
+    /// </remarks>
     [RelayCommand]
     public void ReloadSettings()
     {

@@ -8,34 +8,43 @@ using WorkingTimeChecker.Core.Configuration;
 namespace WorkingTimeChecker.Core.Application;
 
 /// <summary>
-/// GUIへ同梱されたRuntimeをLocalAppDataへ導入します。
+/// GUIに同梱されたRuntimeをLocalAppDataへ展開し、
+/// 動作確認後に有効化します。
 /// </summary>
+/// <remarks>
+/// 新Runtimeの検証に成功するまで、現在有効なRuntimeは変更しません。
+/// 有効化後は、有効版以外のバージョン形式の
+/// Runtimeフォルダーを削除します。
+/// </remarks>
 public sealed class RuntimeInstaller
 {
+    /// <summary>
+    /// 対応するRuntimeマニフェストおよび状態ファイルのスキーマバージョンです。
+    /// </summary>
     private const int SupportedSchemaVersion = 1;
 
+    /// <summary>
+    /// 同一Windowsユーザー内でRuntime更新の多重実行を防止するMutex名です。
+    /// </summary>
     private const string InstallMutexName =
         @"Local\PERSOL_CROSS_TECHNOLOGY_" +
         "WorkingTimeChecker_RuntimeInstall";
 
+    /// <summary>
+    /// 展開済みRuntime内へ保存するマニフェストのファイル名です。
+    /// </summary>
     private const string InstalledManifestFileName =
         "installed-runtime.json";
 
-    private static readonly JsonSerializerOptions
-        ReadJsonOptions =
-            new()
-            {
-                PropertyNameCaseInsensitive = true,
-            };
+    /// <summary>
+    /// マニフェストとRuntime状態を読み込む際のJSON設定です。
+    /// </summary>
+    private static readonly JsonSerializerOptions ReadJsonOptions = new() { PropertyNameCaseInsensitive = true };
 
-    private static readonly JsonSerializerOptions
-        WriteJsonOptions =
-            new()
-            {
-                WriteIndented = true,
-                PropertyNamingPolicy =
-                    JsonNamingPolicy.CamelCase,
-            };
+    /// <summary>
+    /// マニフェストとRuntime状態を書き込む際のJSON設定です。
+    /// </summary>
+    private static readonly JsonSerializerOptions WriteJsonOptions = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     /// <summary>
     /// Runtimeを導入または更新します。
@@ -52,6 +61,25 @@ public sealed class RuntimeInstaller
     /// <returns>
     /// Runtimeの導入結果です。
     /// </returns>
+    /// <exception cref="ArgumentException">
+    /// マニフェストまたはRuntime ZIPのパスが空の場合に発生します。
+    /// </exception>
+    /// <exception cref="FileNotFoundException">
+    /// マニフェストまたはRuntime ZIPが存在しない場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidDataException">
+    /// マニフェストの形式、Runtimeバージョン、ZIP名、
+    /// SHA-256、またはZIP内のパスが不正な場合に発生します。
+    /// </exception>
+    /// <exception cref="TimeoutException">
+    /// 他のRuntime更新処理が30秒以内に完了しない場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// 展開したCLIを起動できない、または動作確認に失敗した場合に発生します。
+    /// </exception>
+    /// <exception cref="IOException">
+    /// Runtimeフォルダーを移動できない場合に発生します。
+    /// </exception>
     public RuntimeInstallResult InstallOrUpdate(
         string manifestFilePath,
         string archiveFilePath,
@@ -602,11 +630,9 @@ public sealed class RuntimeInstaller
         }
         finally
         {
-            if (File.Exists(
-                    temporaryStatePath))
+            if (File.Exists(temporaryStatePath))
             {
-                File.Delete(
-                    temporaryStatePath);
+                File.Delete(temporaryStatePath);
             }
         }
     }
@@ -769,6 +795,13 @@ public sealed class RuntimeInstaller
             lastException);
     }
 
+    /// <summary>
+    /// 有効版以外のバージョン形式のRuntimeフォルダーを削除します。
+    /// </summary>
+    /// <remarks>
+    /// フォルダー名を<see cref="Version"/>として解析できるものだけを対象とし、
+    /// 削除失敗は警告ログに記録して処理を継続します。
+    /// </remarks>
     private static void DeleteOldRuntimeDirectories(
         string runtimeRootDirectory,
         string activeRuntimeVersion,
@@ -798,7 +831,7 @@ public sealed class RuntimeInstaller
             }
 
             // 1.0.14のようなバージョンフォルダーだけ削除します。
-            // Pythonなど不明なフォルダーはここでは触りません。
+            // バージョンとして解析できないフォルダーは誤削除防止のため対象外とします。
             if (!Version.TryParse(
                     directoryName,
                     out _))

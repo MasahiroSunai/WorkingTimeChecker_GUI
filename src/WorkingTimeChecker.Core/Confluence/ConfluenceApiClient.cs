@@ -8,18 +8,70 @@ using WorkingTimeChecker.Core.Security;
 
 namespace WorkingTimeChecker.Core.Confluence;
 
+/// <summary>
+/// Basic認証と必要に応じたクライアント証明書を使用して、
+/// Confluence REST APIのページ・添付操作を行います。
+/// </summary>
 public sealed class ConfluenceApiClient : IDisposable
 {
+    /// <summary>
+    /// Confluence REST APIへのHTTP要求に使用するクライアントです。
+    /// </summary>
     private readonly HttpClient _httpClient;
+
+    /// <summary>
+    /// 相対APIパスと添付ダウンロードURLの解決に使用するベースURIです。
+    /// </summary>
     private readonly Uri _baseUri;
+
+    /// <summary>
+    /// Windows証明書ストアから取得したクライアント証明書です。
+    /// 証明書不要の場合はnullです。
+    /// </summary>
     private readonly X509Certificate2? _certificate;
 
+    /// <summary>
+    /// Confluence Storage Formatをエスケープしすぎずに
+    /// JSONへシリアライズするための設定です。
+    /// </summary>
     private static readonly JsonSerializerOptions ConfluenceJsonOptions = new()
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         PropertyNameCaseInsensitive = true
     };
 
+    /// <summary>
+    /// Confluence APIクライアントを初期化します。
+    /// </summary>
+    /// <remarks>
+    /// certificateSubjectNameが指定された場合は、現在のユーザーの
+    /// 個人証明書ストアから有効な秘密鍵付き証明書を取得します。
+    /// </remarks>
+    /// <param name="baseUrl">
+    /// ConfluenceのベースURLです。
+    /// </param>
+    /// <param name="username">
+    /// Basic認証に使用するユーザー名です。
+    /// </param>
+    /// <param name="password">
+    /// Basic認証に使用するパスワードです。
+    /// </param>
+    /// <param name="certificateSubjectName">
+    /// クライアント証明書のサブジェクト名です。
+    /// 証明書を使用しない場合はnullです。
+    /// </param>
+    /// <param name="writeLog">
+    /// 証明書の使用状態を出力するログ処理です。
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// ConfluenceのベースURLが空の場合に発生します。
+    /// </exception>
+    /// <exception cref="UriFormatException">
+    /// ベースURLが絶対URIとして解釈できない場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// 指定されたクライアント証明書を取得できない場合に発生します。
+    /// </exception>
     public ConfluenceApiClient(
         string baseUrl,
         string username,
@@ -37,44 +89,9 @@ public sealed class ConfluenceApiClient : IDisposable
 
         if (!string.IsNullOrWhiteSpace(certificateSubjectName))
         {
-            _certificate =
-                ClientCertificateLoader.LoadRequired(
-                    certificateSubjectName);
-
-            if (_certificate is null)
-            {
-                throw new InvalidOperationException(
-                    "Windows証明書ストアに" +
-                    "クライアント証明書が見つかりません。" +
-                    Environment.NewLine +
-                    "証明書名: " +
-                    certificateSubjectName +
-                    Environment.NewLine +
-                    "保存先: 現在のユーザー / 個人");
-            }
-
-            if (!_certificate.HasPrivateKey)
-            {
-                throw new InvalidOperationException(
-                    "クライアント証明書に秘密鍵がありません。" +
-                    Environment.NewLine +
-                    "証明書名: " +
-                    certificateSubjectName);
-            }
-
-            var now =
-                DateTime.Now;
-
-            if (now < _certificate.NotBefore ||
-                now > _certificate.NotAfter)
-            {
-                throw new InvalidOperationException(
-                    "クライアント証明書の有効期間外です。" +
-                    Environment.NewLine +
-                    $"有効開始: {_certificate.NotBefore:yyyy-MM-dd HH:mm:ss}" +
-                    Environment.NewLine +
-                    $"有効終了: {_certificate.NotAfter:yyyy-MM-dd HH:mm:ss}");
-            }
+            // Windows証明書ストア (CurrentUser\My) からサブジェクト名完全一致/部分一致で
+            // 有効期限が最も新しい秘密鍵付き証明書を自動バインドします。
+            _certificate = ClientCertificateLoader.LoadRequired(certificateSubjectName);
 
             handler.ClientCertificateOptions =
                 ClientCertificateOption.Manual;
@@ -106,8 +123,23 @@ public sealed class ConfluenceApiClient : IDisposable
     }
 
     /// <summary>
-    /// 指定ページの添付ファイル一覧を取得し、安全にダウンロードします。
+    /// 指定ページの添付ファイル一覧を取得し、指定フォルダーへ保存します。
     /// </summary>
+    /// <remarks>
+    /// 各ファイルは.download一時ファイルへ保存してから正式名へ置換します。
+    /// 失敗時は一時ファイルを削除します。
+    /// 最大1000件の添付を取得します。
+    /// </remarks>
+    /// <param name="pageId">添付ファイルを取得するページIDです。</param>
+    /// <param name="destinationDirectory">添付ファイルの保存先です。</param>
+    /// <param name="writeLog">進捗を出力するログ処理です。</param>
+    /// <param name="cancellationToken">処理のキャンセルトークンです。</param>
+    /// <exception cref="HttpRequestException">
+    /// 添付一覧または添付ファイルの取得に失敗した場合に発生します。
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// 処理がキャンセルされた場合に発生します。
+    /// </exception>
     public async Task DownloadAttachmentsFromPageAsync(
         string pageId,
         string destinationDirectory,
@@ -166,6 +198,17 @@ public sealed class ConfluenceApiClient : IDisposable
     /// <summary>
     /// ページのタイトルと本文を取得します。
     /// </summary>
+    /// <param name="pageId">取得するページIDです。</param>
+    /// <param name="cancellationToken">処理のキャンセルトークンです。</param>
+    /// <returns>
+    /// ページタイトル、Storage Format本文、現在のバージョン番号です。
+    /// </returns>
+    /// <exception cref="HttpRequestException">
+    /// Confluence APIへの要求に失敗した場合に発生します。
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// 処理がキャンセルされた場合に発生します。
+    /// </exception>
     public async Task<(string Title, string StorageBody, int Version)> GetPageAsync(
         string pageId,
         CancellationToken cancellationToken)
@@ -189,8 +232,23 @@ public sealed class ConfluenceApiClient : IDisposable
     }
 
     /// <summary>
-    /// ページ本文を更新します。
+    /// 指定ページのStorage Format本文を新しいバージョンとして更新します。
     /// </summary>
+    /// <remarks>
+    /// 現在のバージョンに1を加え、minor editとして更新します。
+    /// </remarks>
+    /// <param name="pageId">更新するページIDです。</param>
+    /// <param name="title">更新後のページタイトルです。</param>
+    /// <param name="storageBody">更新後のStorage Format本文です。</param>
+    /// <param name="currentVersion">更新前のページバージョンです。</param>
+    /// <param name="versionComment">更新履歴へ記録するコメントです。</param>
+    /// <param name="cancellationToken">処理のキャンセルトークンです。</param>
+    /// <exception cref="HttpRequestException">
+    /// Confluence APIへの要求に失敗した場合に発生します。
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// 処理がキャンセルされた場合に発生します。
+    /// </exception>
     public async Task UpdatePageAsync(
         string pageId,
         string title,
@@ -233,9 +291,28 @@ public sealed class ConfluenceApiClient : IDisposable
     }
 
     /// <summary>
-    /// ページへファイルを添付します。
-    /// 同名添付が存在する場合は新しいバージョンとして更新します。
+    /// 指定ページへファイルを添付します。
     /// </summary>
+    /// <param name="pageId">添付先のページIDです。</param>
+    /// <param name="filePath">添付するファイルのパスです。</param>
+    /// <param name="writeLog">処理状況を出力するログ処理です。</param>
+    /// <param name="cancellationToken">処理のキャンセルトークンです。</param>
+    /// <remarks>
+    /// 同名添付の有無をファイル名で検索し、
+    /// 未登録なら新規添付、登録済みなら添付データ更新APIを使用します。
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// ページIDまたはファイルパスが空の場合に発生します。
+    /// </exception>
+    /// <exception cref="FileNotFoundException">
+    /// 添付するファイルが存在しない場合に発生します。
+    /// </exception>
+    /// <exception cref="HttpRequestException">
+    /// 添付検索またはアップロードに失敗した場合に発生します。
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// 処理がキャンセルされた場合に発生します。
+    /// </exception>
     public async Task AttachFileAsync(
         string pageId,
         string filePath,
@@ -441,6 +518,9 @@ public sealed class ConfluenceApiClient : IDisposable
         return new Uri(_baseUri, normalized);
     }
 
+    /// <summary>
+    /// HTTPクライアントと、読み込んだクライアント証明書を破棄します。
+    /// </summary>
     public void Dispose()
     {
         _httpClient.Dispose();

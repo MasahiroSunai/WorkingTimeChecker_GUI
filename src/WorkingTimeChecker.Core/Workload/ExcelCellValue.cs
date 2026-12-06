@@ -7,27 +7,48 @@ namespace WorkingTimeChecker.Core.Workload;
 /// <summary>
 /// Excelセルから読み取った値と型情報を保持します。
 /// </summary>
+/// <param name="Text">セル値をInvariantCultureで表した文字列です。</param>
+/// <param name="ValueType">セル値の種類です。</param>
+/// <param name="Formula">セルに設定されていた数式です。</param>
 public sealed record ExcelCellValue(
     string Text,
     ExcelCellValueType ValueType,
     string? Formula = null)
 {
+    /// <summary>
+    /// 空セルを表す共有インスタンスです。
+    /// </summary>
     public static ExcelCellValue Empty { get; } =
         new(
             Text: string.Empty,
             ValueType: ExcelCellValueType.Empty
         );
 
+    /// <summary>
+    /// 値が空として扱われるかを取得します。
+    /// </summary>
     public bool IsEmpty =>
         ValueType == ExcelCellValueType.Empty ||
         string.IsNullOrWhiteSpace(Text);
 
+    /// <summary>
+    /// 数値セルとして読み取られたかを取得します。
+    /// </summary>
     public bool IsNumeric =>
         ValueType == ExcelCellValueType.Number;
 
+    /// <summary>
+    /// 真偽値セルとして読み取られたかを取得します。
+    /// </summary>
     public bool IsBoolean =>
         ValueType == ExcelCellValueType.Boolean;
 
+    /// <summary>
+    /// Open XMLのセルから値、型、数式を読み取ります。
+    /// </summary>
+    /// <param name="workbookPart">セルを含むワークブックパートです。</param>
+    /// <param name="cell">読み取るセルです。nullの場合は空値を返します。</param>
+    /// <returns>型情報付きのセル値です。</returns>
     public static ExcelCellValue FromCell(
         WorkbookPart workbookPart,
         Cell? cell)
@@ -147,6 +168,14 @@ public sealed record ExcelCellValue(
         );
     }
 
+    /// <summary>
+    /// 文字列からテキスト型のセル値を作成します。
+    /// </summary>
+    /// <param name="value">セルへ設定する文字列です。</param>
+    /// <returns>
+    /// 空文字列またはnullの場合は<see cref="Empty"/>、
+    /// それ以外はテキスト型のセル値です。
+    /// </returns>
     public static ExcelCellValue FromText(
         string? value)
     {
@@ -162,6 +191,11 @@ public sealed record ExcelCellValue(
             );
     }
 
+    /// <summary>
+    /// 数値から数値型のセル値を作成します。
+    /// </summary>
+    /// <param name="value">セルへ設定する数値です。</param>
+    /// <returns>InvariantCultureで文字列化した数値型セル値です。</returns>
     public static ExcelCellValue FromNumber(
         double value)
     {
@@ -219,10 +253,20 @@ public sealed record ExcelCellValue(
     }
 }
 
+/// <summary>
+/// Excelセル値として扱うデータ型を表します。
+/// </summary>
 public enum ExcelCellValueType
 {
+    /// <summary>値がないセルです。</summary>
     Empty,
+
+    /// <summary>文字列値です。</summary>
     Text,
+
+    /// <summary>数値です。</summary>
     Number,
+
+    /// <summary>真偽値です。</summary>
     Boolean,
 }

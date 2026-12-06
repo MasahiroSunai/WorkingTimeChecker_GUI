@@ -2,23 +2,66 @@
 
 namespace WorkingTimeChecker.Core.Workload;
 
+/// <summary>
+/// 個人工数表の月度シートから工数明細、残業時間、交通費、
+/// 社内工数時間、主な社外工数を読み取ります。
+/// </summary>
 public sealed class MemberWorkbookReader
 {
+    /// <summary>工数明細の最初のプロジェクト行です。</summary>
     private const int FirstWorkRow = 13;
+
+    /// <summary>工数明細を探索する最後の行です。</summary>
     private const int LastWorkRow = 100;
+
+    /// <summary>
+    /// プロジェクト行から次のプロジェクト行までの間隔です。
+    /// 間の行にはタスク名と備考があります。
+    /// </summary>
     private const int WorkRowInterval = 2;
 
+    /// <summary>転記元となる最初の列番号（B列）です。</summary>
     private const int FirstSourceColumn = 2;
+
+    /// <summary>転記元となる最後の列番号（AP列）です。</summary>
     private const int LastSourceColumn = 42;
 
+    /// <summary>プロジェクト名を読み取るG列です。</summary>
     private const int ProjectColumn = 7;
+
+    /// <summary>次行のタスク名を読み取るG列です。</summary>
     private const int TaskColumn = 7;
+
+    /// <summary>次行の備考を読み取るI列です。</summary>
     private const int NoteColumn = 9;
+
+    /// <summary>対象行の月間合計工数が入るAP列です。</summary>
     private const int TotalColumn = 42;
 
+    /// <summary>個人工数表の月間残業時間が入力されているセル参照 (AQ2) です。</summary>
     private const string OvertimeCell = "AQ2";
+
+    /// <summary>個人工数表の交通費合計が入力されているセル参照 (G417) です。</summary>
     private const string TravelCostCell = "G417";
 
+    /// <summary>
+    /// 指定された個人工数表の月度シートを読み取ります。
+    /// </summary>
+    /// <param name="workbookPath">個人工数表のパスです。</param>
+    /// <param name="monthlySheetName">読み取る月度シート名です。</param>
+    /// <returns>工数明細、残業時間、交通費などの読取り結果です。</returns>
+    /// <exception cref="ArgumentException">
+    /// workbookPathまたはmonthlySheetNameが空の場合に発生します。
+    /// </exception>
+    /// <exception cref="FileNotFoundException">
+    /// 個人工数表が存在しない場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// WorkbookPartまたは対象月度シートが存在しない場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidDataException">
+    /// 工数、残業時間、交通費を数値へ変換できない場合に発生します。
+    /// </exception>
     public MemberWorkbookData Read(
         string workbookPath,
         string monthlySheetName)
@@ -277,6 +320,18 @@ public sealed class MemberWorkbookReader
     }
 }
 
+/// <summary>
+/// 個人工数表の月度シートから読み取った集計元データを表します。
+/// </summary>
+/// <param name="WorkbookPath">読込み元の個人工数表パスです。</param>
+/// <param name="MonthlySheetName">読込み元の月度シート名です。</param>
+/// <param name="OvertimeHours">月間の残業時間です。</param>
+/// <param name="TravelCost">月間の交通費です。</param>
+/// <param name="InternalWorkHours">月間の社内工数合計です。</param>
+/// <param name="PrimaryExternalWork">
+/// 社内工数を除いて工数が最も大きいプロジェクト・タスク名です。
+/// </param>
+/// <param name="WorkRows">集計対象となった工数明細行です。</param>
 public sealed record MemberWorkbookData(
     string WorkbookPath,
     string MonthlySheetName,
@@ -287,6 +342,18 @@ public sealed record MemberWorkbookData(
     IReadOnlyList<MemberWorkRow> WorkRows
 );
 
+/// <summary>
+/// 個人工数表から読み取った1件の工数明細を表します。
+/// </summary>
+/// <param name="SourceRowNumber">個人工数表上のプロジェクト行番号です。</param>
+/// <param name="SourceValues">B列からAP列までの文字列値です。</param>
+/// <param name="TypedSourceValues">
+/// B列からAP列までの型情報付きセル値です。
+/// </param>
+/// <param name="ProjectName">プロジェクト名です。</param>
+/// <param name="TaskName">プロジェクト行の次行から取得したタスク名です。</param>
+/// <param name="Note">プロジェクト行の次行から取得した備考です。</param>
+/// <param name="TotalHours">AP列から取得した月間合計工数です。</param>
 public sealed record MemberWorkRow(
     int SourceRowNumber,
     IReadOnlyList<string> SourceValues,

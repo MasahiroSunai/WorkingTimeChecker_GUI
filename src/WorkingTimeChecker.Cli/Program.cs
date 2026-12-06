@@ -16,8 +16,7 @@ try
 
     RuntimePathOptions.Configure(
         options.ConfigPath,
-        options.LogDirectory,
-        options.EnvFilePath);
+        options.LogDirectory);
 
     Directory.CreateDirectory(
         RuntimePathOptions.LogDirectory);
@@ -84,25 +83,12 @@ try
     logger.WriteLine(
         "[OK] ConfigPath: " +
         RuntimePathOptions.ConfigPath);
-    if (File.Exists(
-            RuntimePathOptions.EnvFilePath))
-    {
-        logger.WriteLine(
-            "[INFO] .env移行元: " +
-            RuntimePathOptions.EnvFilePath);
-    }
-    else
-    {
-        logger.WriteLine(
-            "[INFO] .env移行元はありません。");
-    }
 
     var credentialBootstrapper =
         new EnvironmentCredentialBootstrapper();
 
     var loadedCredentialCount =
-        credentialBootstrapper.LoadOrMigrate(
-            RuntimePathOptions.EnvFilePath,
+        credentialBootstrapper.Load(
             logger.WriteLine);
 
     logger.WriteLine(
@@ -216,7 +202,6 @@ static CommandOptions ParseArguments(
     string? to = null;
     string? configPath = null;
     string? logDirectory = null;
-    string? envFilePath = null;
 
     var runAll = false;
     var validate = false;
@@ -283,14 +268,6 @@ static CommandOptions ParseArguments(
                         "--log-directory");
                 break;
 
-            case "--env":
-                envFilePath =
-                    ReadOptionValue(
-                        commandLineArguments,
-                        ref index,
-                        "--env");
-                break;
-
             default:
                 throw new ArgumentException(
                     $"不明な引数です: {argument}");
@@ -354,8 +331,7 @@ static CommandOptions ParseArguments(
         Validate: validate,
         RuntimeCheck: runtimeCheck,
         ConfigPath: configPath,
-        LogDirectory: logDirectory,
-        EnvFilePath: envFilePath);
+        LogDirectory: logDirectory);
 }
 
 static string ReadOptionValue(
@@ -472,7 +448,6 @@ static IReadOnlyList<string> GetUsageLines()
             "共通オプション:",
             "  --config config.yamlのパス",
             "  --log-directory ログフォルダー",
-            "  --env .envのパス",
             "",
             "指定可能なステップ:",
         };
@@ -494,5 +469,4 @@ internal sealed record CommandOptions(
     bool Validate,
     bool RuntimeCheck,
     string? ConfigPath,
-    string? LogDirectory,
-    string? EnvFilePath);
+    string? LogDirectory);

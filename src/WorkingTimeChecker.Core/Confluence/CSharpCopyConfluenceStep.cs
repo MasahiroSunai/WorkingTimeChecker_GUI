@@ -2,10 +2,53 @@
 
 namespace WorkingTimeChecker.Core.Confluence;
 
+/// <summary>
+/// dndevの結果ページ本文をgeniieの指定ページへコピーします。
+/// </summary>
+/// <remarks>
+/// 本文が同一の場合は更新しません。
+/// Dry run時は比較まで行い、コピー先ページの更新を行いません。
+/// 添付ファイルはコピーしません。
+/// </remarks>
 public sealed class CSharpCopyConfluenceStep
 {
+    /// <summary>
+    /// コピー元・コピー先のConfluence設定と
+    /// Dry run設定を読み取るサービスです。
+    /// </summary>
     private readonly ConfigFileService _configFileService = new();
 
+    /// <summary>
+    /// コピーを実行します。
+    /// </summary>
+    /// <param name="configPath">
+    /// 実行時に使用するconfig.yamlのパスです。
+    /// </param>
+    /// <param name="writeLog">
+    /// 処理状況を出力するログ処理です。
+    /// </param>
+    /// <param name="cancellationToken">
+    /// 処理のキャンセルトークンです。
+    /// </param>
+    /// <returns>正常終了時は0です。</returns>
+    /// <exception cref="ArgumentException">
+    /// configPathが空の場合に発生します。
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    /// writeLogがnullの場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidDataException">
+    /// 必須設定または対象年月の形式が不正な場合に発生します。
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// 処理がキャンセルされた場合に発生します。
+    /// </exception>
+    /// <exception cref="HttpRequestException">
+    /// 外部サービスへのHTTP要求に失敗した場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Confluenceの認証情報が環境変数に設定されていない場合に発生します。
+    /// </exception>
     public async Task<int> RunAsync(
         string configPath,
         Action<string> writeLog,

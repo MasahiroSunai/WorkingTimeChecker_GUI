@@ -5,12 +5,18 @@
 /// </summary>
 public static class RuntimePathOptions
 {
+    /// <summary>
+    /// コマンドラインで指定されたconfig.yamlの上書きパスです。
+    /// </summary>
     private static string? _configPathOverride;
-    private static string? _logDirectoryOverride;
-    private static string? _envFilePathOverride;
 
     /// <summary>
-    /// CLI本体と従来設定が配置されている基準フォルダーです。
+    /// コマンドラインで指定されたログフォルダーの上書きパスです。
+    /// </summary>
+    private static string? _logDirectoryOverride;
+
+    /// <summary>
+    /// 既定のconfigフォルダーを含むアプリケーション基準フォルダーを取得します。
     /// </summary>
     public static string ApplicationDirectory =>
         FindApplicationDirectory();
@@ -34,16 +40,6 @@ public static class RuntimePathOptions
             "config.yaml");
 
     /// <summary>
-    /// 実行時に使用する.envです。
-    /// --envが指定された場合は指定値を使用します。
-    /// </summary>
-    public static string EnvFilePath =>
-        _envFilePathOverride
-        ?? Path.Combine(
-            ConfigDirectory,
-            ".env");
-
-    /// <summary>
     /// 実行時に使用するログフォルダーです。
     /// --log-directoryが指定された場合は指定値を使用します。
     /// </summary>
@@ -54,62 +50,20 @@ public static class RuntimePathOptions
             "logs");
 
     /// <summary>
-    /// コマンドライン引数で指定された実行時パスを反映します。
+    /// CLI実行時に使用する設定ファイルとログフォルダーを上書きします。
     /// </summary>
     /// <param name="configPath">
-    /// 使用するconfig.yamlです。
-    /// nullの場合は従来の配置を使用します。
+    /// config.yamlの上書きパスです。
     /// </param>
     /// <param name="logDirectory">
-    /// ログ出力先です。
-    /// nullの場合は従来の配置を使用します。
-    /// </param>
-    /// <param name="envFilePath">
-    /// 使用する.envです。
-    /// nullの場合は従来の配置を使用します。
+    /// ログフォルダーの上書きパスです。
     /// </param>
     public static void Configure(
         string? configPath,
-        string? logDirectory,
-        string? envFilePath)
+        string? logDirectory)
     {
-        _configPathOverride =
-            NormalizeFilePath(
-                configPath);
-
-        _logDirectoryOverride =
-            NormalizeDirectoryPath(
-                logDirectory);
-
-        _envFilePathOverride =
-            NormalizeFilePath(
-                envFilePath);
-    }
-
-    private static string? NormalizeFilePath(
-        string? filePath)
-    {
-        if (string.IsNullOrWhiteSpace(
-                filePath))
-        {
-            return null;
-        }
-
-        return Path.GetFullPath(
-            filePath.Trim());
-    }
-
-    private static string? NormalizeDirectoryPath(
-        string? directoryPath)
-    {
-        if (string.IsNullOrWhiteSpace(
-                directoryPath))
-        {
-            return null;
-        }
-
-        return Path.GetFullPath(
-            directoryPath.Trim());
+        _configPathOverride = configPath;
+        _logDirectoryOverride = logDirectory;
     }
 
     private static string FindApplicationDirectory()

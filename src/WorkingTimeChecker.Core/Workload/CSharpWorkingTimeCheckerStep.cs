@@ -6,17 +6,72 @@ using System.Text;
 using WorkingTimeChecker.Core.Application;
 using WorkingTimeChecker.Core.Configuration;
 using WorkingTimeChecker.Core.Confluence;
+using File = System.IO.File;
+using Path = System.IO.Path;
 
 namespace WorkingTimeChecker.Core.Workload;
 
+/// <summary>
+/// 工数集計ブックとWeb勤怠CSVを双方向に比較し、
+/// 差異HTMLレポートとConfluence結果ページを更新します。
+/// </summary>
+/// <remarks>
+/// HTMLレポートは対象年月ごとに保存し、最新12件を保持します。
+/// 7日以上前の未完了一時HTMLは削除します。
+/// メール送信は別のSendMailステップで行います。
+/// Dry run時も差異HTMLは生成しますが、Confluenceは更新しません。
+/// </remarks>
 public sealed class CSharpWorkingTimeCheckerStep
 {
+    /// <summary>
+    /// 工数一覧表の日別工数開始列です。M列を1日として扱います。
+    /// </summary>
     private const int WorkDayFirstColumn = 13;
 
+    /// <summary>
+    /// 工数一覧表の日別工数終了列です。AQ列を31日として扱います。
+    /// AR列の合計値は対象外です。
+    /// </summary>
     private const int WorkDayLastColumn = 43;
 
+    /// <summary>
+    /// 対象年月、入力ファイル、Confluence設定を読み取るサービスです。
+    /// </summary>
     private readonly ConfigFileService _configFileService = new();
 
+    /// <summary>
+    /// 入力ファイルの読込み、双方向差異比較、HTML保存、
+    /// dndev Confluenceの本文・添付更新を実行します。
+    /// </summary>
+    /// <param name="configPath">
+    /// 実行時に使用するconfig.yamlのパスです。
+    /// </param>
+    /// <param name="writeLog">
+    /// 処理状況を出力するログ処理です。
+    /// </param>
+    /// <param name="cancellationToken">
+    /// 処理のキャンセルトークンです。
+    /// </param>
+    /// <returns>正常終了時は0です。</returns>
+    /// <exception cref="ArgumentException">
+    /// configPathが空の場合に発生します。
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    /// writeLogがnullの場合に発生します。
+    /// </exception>
+    /// <exception cref="FileNotFoundException">
+    /// 社員マスタ、ワーク対応表、工数集計ブック、
+    /// またはWeb勤怠CSVが存在しない場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidDataException">
+    /// 設定値、CSV、対象年月、またはExcelセル値が不正な場合に発生します。
+    /// </exception>
+    /// <exception cref="HttpRequestException">
+    /// Confluenceページの取得、更新、または添付処理に失敗した場合に発生します。
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// 処理がキャンセルされた場合に発生します。
+    /// </exception>
     public async Task<int> RunAsync(
         string configPath,
         Action<string> writeLog,
@@ -29,8 +84,6 @@ public sealed class CSharpWorkingTimeCheckerStep
         writeLog("===== WorkingTimeChecker (C#版) 開始 =====");
 
         var dryRun = bool.TryParse(_configFileService.ReadScalar(configPath, "system", "dry_run"), out var d) && d;
-        var toAddress = _configFileService.ReadScalar(configPath, "system", "toAddress");
-
         var targetMonthText = _configFileService.ReadScalar(configPath, "system", "target_month");
         var targetMonth = ResolveTargetMonth(targetMonthText);
 
@@ -56,7 +109,8 @@ public sealed class CSharpWorkingTimeCheckerStep
                 continue;
             }
 
-            // 社員マスタの名前を優先します。
+            // 工数集計Excel内の氏名に表記揺れや旧姓が含まれる可能性があるため、
+            // 社員マスタCSVに登録されている正式名称で上書きします。
             employeeNames[employeeNumber] = employeeName;
         }
         var (webData, lastDays, localTaskNoNotes) = ReadWebAttendanceCsv(webAttendanceFile, targetMonth, checkMembers, localTaskJobs, employeeNames);
@@ -79,6 +133,7 @@ public sealed class CSharpWorkingTimeCheckerStep
         // 4. HTMLレポートの保存
         var reportDirectory = ApplicationPaths.ReportDirectory;
         Directory.CreateDirectory(reportDirectory);
+        DeleteOldTemporaryReports(reportDirectory, writeLog);
         var reportPath = ApplicationPaths.GetReportHtmlPath(targetMonth.Year, targetMonth.Month);
         var temporaryReportPath = reportPath + ".tmp";
         await File.WriteAllTextAsync(temporaryReportPath, htmlBody,
@@ -86,6 +141,7 @@ public sealed class CSharpWorkingTimeCheckerStep
             cancellationToken);
         File.Move(temporaryReportPath, reportPath, overwrite: true);
         writeLog($"[OK] 差異HTMLレポートを保存しました: {reportPath}");
+        DeleteOldHtmlReports(reportDirectory, keepCount: 12, writeLog);
 
         // 5. Confluence 更新と添付アップロード
         var dndevUrl = _configFileService.ReadScalar(configPath, "confluence", "dndev", "url");
@@ -121,7 +177,114 @@ public sealed class CSharpWorkingTimeCheckerStep
         return 0;
     }
 
+    /// <summary>
+    /// 差異HTMLレポートを新しい順に指定件数だけ保持し、
+    /// それより古いレポートを削除します。
+    /// </summary>
+    /// <param name="reportDirectory">
+    /// 差異HTMLレポートの保存フォルダーです。
+    /// </param>
+    /// <param name="keepCount">
+    /// 保持するHTMLレポートの件数です。
+    /// </param>
+    /// <param name="writeLog">
+    /// 処理結果を出力するログ処理です。
+    /// </param>
+    private static void DeleteOldHtmlReports(string reportDirectory, int keepCount, Action<string> writeLog)
+    {
+        if (!Directory.Exists(reportDirectory))
+        {
+            return;
+        }
+
+        var obsoleteFiles =
+            Directory
+                .EnumerateFiles(
+                    reportDirectory,
+                    "WorkingTimeChecker_*.html",
+                    SearchOption.TopDirectoryOnly)
+                .Select(
+                    path =>
+                        new FileInfo(path))
+                .OrderByDescending(
+                    file =>
+                        file.Name)
+                .Skip(keepCount)
+                .ToArray();
+
+        foreach (var obsoleteFile in obsoleteFiles)
+        {
+            try
+            {
+                obsoleteFile.Delete();
+                writeLog($"[OK] 古い差異HTMLレポートを削除しました: {obsoleteFile.Name}");
+            }
+            catch (IOException exception)
+            {
+                writeLog($"[WARN] 古い差異HTMLレポートを削除できませんでした: {obsoleteFile.Name} / {exception.Message}");
+            }
+            catch (UnauthorizedAccessException exception)
+            {
+                writeLog($"[WARN] 古い差異HTMLレポートを削除できませんでした: {obsoleteFile.Name} / {exception.Message}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// 保存処理の異常終了などで残った古い一時HTMLファイルを削除します。
+    /// </summary>
+    /// <param name="reportDirectory">
+    /// 差異HTMLレポートの保存フォルダーです。
+    /// </param>
+    /// <param name="writeLog">
+    /// 処理結果を出力するログ処理です。
+    /// </param>
+    private static void DeleteOldTemporaryReports(string reportDirectory, Action<string> writeLog)
+    {
+        if (!Directory.Exists(reportDirectory))
+        {
+            return;
+        }
+
+        var deletionThreshold = DateTime.Now.AddDays(-7);
+
+        var temporaryReportPaths =
+            Directory.EnumerateFiles(
+                reportDirectory,
+                "WorkingTimeChecker_*.html.tmp",
+                SearchOption.TopDirectoryOnly);
+
+        foreach (var temporaryReportPath in temporaryReportPaths)
+        {
+            try
+            {
+                var lastWriteTime = File.GetLastWriteTime(temporaryReportPath);
+                if (lastWriteTime >= deletionThreshold)
+                {
+                    continue;
+                }
+                File.Delete(temporaryReportPath);
+                writeLog($"[OK] 古い一時HTMLを削除しました: {Path.GetFileName(temporaryReportPath)}");
+            }
+            catch (IOException exception)
+            {
+                writeLog($"[WARN] 古い一時HTMLを削除できませんでした: {Path.GetFileName(temporaryReportPath)} / {exception.Message}");
+            }
+            catch (UnauthorizedAccessException exception)
+            {
+                writeLog($"[WARN] 古い一時HTMLを削除できませんでした: {Path.GetFileName(temporaryReportPath)} / {exception.Message}");
+            }
+        }
+    }
+
     #region File Reading Helpers
+    /// <summary>
+    /// 社員マスタから比較対象社員、氏名、社内工数対象フラグを読み取ります。
+    /// </summary>
+    /// <param name="path">CP932形式の社員マスタCSVのパスです。</param>
+    /// <returns>
+    /// 比較対象社員ごとの社内工数対象フラグと、社員番号ごとの氏名です。
+    /// </returns>
     private static (Dictionary<string, bool> Members, Dictionary<string, string> Names) ReadCheckMembers(string path)
     {
         var members = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -175,6 +338,12 @@ public sealed class CSharpWorkingTimeCheckerStep
         return (members, names);
     }
 
+    /// <summary>
+    /// CSVヘッダーから候補名のいずれかに一致する列番号を取得します。
+    /// </summary>
+    /// <param name="headers">CSVのヘッダー一覧です。</param>
+    /// <param name="candidates">許可するヘッダー名です。</param>
+    /// <returns>0始まりの列番号です。</returns>
     private static int FindHeaderIndex(IReadOnlyList<string> headers, params string[] candidates)
     {
         for (var index = 0; index < headers.Count; index++)
@@ -190,6 +359,10 @@ public sealed class CSharpWorkingTimeCheckerStep
         throw new InvalidDataException($"社員マスタに必要な列がありません: {string.Join(" / ", candidates)}");
     }
 
+    /// <summary>
+    /// 指定された列番号のCSV値を安全に取得します。
+    /// </summary>
+    /// <returns>列が存在する場合はtrueです。</returns>
     private static bool TryGetCsvValue(IReadOnlyList<string> values, int index, out string value)
     {
         if (index < 0 || index >= values.Count)
@@ -202,8 +375,15 @@ public sealed class CSharpWorkingTimeCheckerStep
         return true;
     }
 
-    private static (Dictionary<string, string> WorkloadToWeb, Dictionary<string, string> WebToWorkload, HashSet<string> LocalTasks)
-        ReadWorkMap(string path)
+    /// <summary>
+    /// ワーク対応表から工数表名とWeb勤怠ワーク名の双方向対応、
+    /// および社内工数ワーク名を読み取ります。
+    /// </summary>
+    /// <param name="path">CP932形式のワーク対応表CSVです。</param>
+    /// <returns>
+    /// 工数表からWeb勤怠への対応、逆方向の対応、社内工数ワーク名です。
+    /// </returns>
+    private static (Dictionary<string, string> WorkloadToWeb, Dictionary<string, string> WebToWorkload, HashSet<string> LocalTasks) ReadWorkMap(string path)
     {
         var w2web = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var web2w = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -229,8 +409,19 @@ public sealed class CSharpWorkingTimeCheckerStep
         return (w2web, web2w, localTasks);
     }
 
-    private static (Dictionary<string, Dictionary<string, Dictionary<int, double>>> Workload, Dictionary<string, string> Names)
-        ReadWorkloadExcel(string path)
+    /// <summary>
+    /// 工数一覧表から社員別・ワーク別・日別の工数を読み取ります。
+    /// </summary>
+    /// <remarks>
+    /// B列を社員番号、C列を氏名、I列をプロジェクト、J列をタスク、
+    /// M列からAQ列を1日から31日の工数として扱います。
+    /// 「休憩」で始まるプロジェクトは対象外です。
+    /// </remarks>
+    /// <param name="path">読込み対象の工数集計ブックのパスです。</param>
+    /// <returns>
+    /// 社員・ワーク・日別の工数と、社員番号ごとの氏名です。
+    /// </returns>
+    private static (Dictionary<string, Dictionary<string, Dictionary<int, double>>> Workload, Dictionary<string, string> Names) ReadWorkloadExcel(string path)
     {
         var workload = new Dictionary<string, Dictionary<string, Dictionary<int, double>>>(StringComparer.OrdinalIgnoreCase);
         var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -274,6 +465,22 @@ public sealed class CSharpWorkingTimeCheckerStep
         return (workload, names);
     }
 
+    /// <summary>
+    /// Web勤怠CSVから対象月の社員別・ワーク別・日別工数、
+    /// 最終勤務日、社内工数の備考未入力情報を読み取ります。
+    /// </summary>
+    /// <param name="path">CP932形式のWeb勤怠CSVです。</param>
+    /// <param name="targetMonth">集計対象月の月初日です。</param>
+    /// <param name="checkMembers">
+    /// 社員番号ごとの社内工数対象フラグです。
+    /// </param>
+    /// <param name="localTasks">社内工数として扱うWeb勤怠ワーク名です。</param>
+    /// <param name="names">
+    /// 社員番号ごとの氏名です。CSVの氏名で不足分を補完します。
+    /// </param>
+    /// <returns>
+    /// 日別工数、社員ごとの最終勤務日、備考未入力の社内工数一覧です。
+    /// </returns>
     private static (Dictionary<string, Dictionary<string, Dictionary<int, double>>> Web, Dictionary<string, int> LastDays, List<LocalTaskNoNote> LocalTaskNoNotes)
         ReadWebAttendanceCsv(
             string path,
@@ -337,6 +544,14 @@ public sealed class CSharpWorkingTimeCheckerStep
         return (web, lastDays, noNotes);
     }
 
+    /// <summary>
+    /// 勤務日がワーク開始予定日より前、または完了予定日より後の明細を抽出します。
+    /// </summary>
+    /// <param name="path">CP932形式のWeb勤怠CSVのパスです。</param>
+    /// <param name="checkMembers">比較対象の社員番号一覧です。</param>
+    /// <returns>
+    /// 不整合がある場合は一覧、ない場合はnullです。
+    /// </returns>
     private static List<WorkdayMismatch>? CheckWorkdayScheduleMismatches(string path, Dictionary<string, bool> checkMembers)
     {
         var list = new List<WorkdayMismatch>();
@@ -375,6 +590,20 @@ public sealed class CSharpWorkingTimeCheckerStep
     #endregion
 
     #region Comparison Helpers
+    /// <summary>
+    /// 工数表の各日工数を基準にWeb勤怠と比較し、差異を抽出します。
+    /// </summary>
+    /// <remarks>
+    /// 差の絶対値が0.001時間を超える行を不整合として扱います。
+    /// </remarks>
+    /// <param name="workload">工数表から読み取った社員・ワーク・日別工数です。</param>
+    /// <param name="web">Web勤怠から読み取った社員・ワーク・日別工数です。</param>
+    /// <param name="checkMembers">比較対象社員と社内工数対象フラグです。</param>
+    /// <param name="names">社員番号ごとの氏名です。</param>
+    /// <param name="workloadToWebMap">
+    /// 工数表のプロジェクト・タスク名からWeb勤怠ワーク名への対応です。
+    /// </param>
+    /// <returns>工数表を基準に検出した不整合一覧です。</returns>
     private static List<WorkMismatchRow> CheckWorkloadToWeb(
         Dictionary<string, Dictionary<string, Dictionary<int, double>>> workload,
         Dictionary<string, Dictionary<string, Dictionary<int, double>>> web,
@@ -402,6 +631,8 @@ public sealed class CSharpWorkingTimeCheckerStep
                         webHours = webDays.GetValueOrDefault(day, 0.0);
                     }
 
+                    // 浮動小数点演算による微小な丸め誤差を許容し、
+                    // 差の絶対値が0.001時間を超える場合に不整合と判定します。
                     if (Math.Abs(workHours - webHours) > 0.001)
                     {
                         list.Add(new(empId, empName, prjTask, day, Math.Round(workHours, 2), Math.Round(webHours, 2), mappedWeb != null ? "登録済み" : "未登録"));
@@ -412,6 +643,20 @@ public sealed class CSharpWorkingTimeCheckerStep
         return list.OrderBy(r => r.EmpId).ThenBy(r => r.Day).ThenBy(r => r.WorkName).ToList();
     }
 
+    /// <summary>
+    /// Web勤怠の各日工数を基準に工数表と比較し、差異を抽出します。
+    /// </summary>
+    /// <remarks>
+    /// 差の絶対値が0.001時間を超える行を不整合として扱います。
+    /// 社内工数対象外メンバーの社内工数は比較対象外です。
+    /// </remarks>
+    /// <param name="web">Web勤怠から読み取った社員・ワーク・日別工数です。</param>
+    /// <param name="workload">工数表から読み取った社員・ワーク・日別工数です。</param>
+    /// <param name="checkMembers">比較対象社員と社内工数対象フラグです。</param>
+    /// <param name="names">社員番号ごとの氏名です。</param>
+    /// <param name="webToWorkloadMap">Web勤怠ワーク名から工数表のプロジェクト・タスク名への対応です。</param>
+    /// <param name="localTasks">社内工数として扱うWeb勤怠ワーク名です。</param>
+    /// <returns>Web勤怠を基準に検出した不整合一覧です。</returns>
     private static List<WorkMismatchRow> CheckWebToWorkload(
         Dictionary<string, Dictionary<string, Dictionary<int, double>>> web,
         Dictionary<string, Dictionary<string, Dictionary<int, double>>> workload,
@@ -452,6 +697,11 @@ public sealed class CSharpWorkingTimeCheckerStep
     #endregion
 
     #region HTML Generation
+    /// <summary>
+    /// 比較結果、勤務日差異、備考未入力、最終勤務日、
+    /// 対象メンバー、添付リンクを含むHTML本文を生成します。
+    /// </summary>
+    /// <returns>Confluence Storage FormatとHTMLメールで使用する本文です。</returns>
     private static string BuildHtmlBody(
         DateTime targetMonth,
         List<WorkMismatchRow> workloadMismatches,
@@ -499,9 +749,24 @@ public sealed class CSharpWorkingTimeCheckerStep
         return sb.ToString();
     }
 
+    /// <summary>
+    /// 番号付きのHTMLセクション見出しを生成します。
+    /// </summary>
+    /// <param name="num">セクション番号です。</param>
+    /// <param name="title">見出し文字列です。</param>
+    /// <returns>HTML形式の見出しです。</returns>
     private static string BuildSectionTitle(int num, string title) =>
         $"<div style=\"margin-top: 28px; margin-bottom: 8px; padding: 8px 10px; background-color: #f2f2f2; border-left: 5px solid #666666; font-size: 18px; font-weight: bold;\">{num}. {WebUtility.HtmlEncode(title)}</div>";
 
+    /// <summary>
+    /// 工数差異一覧をHTMLテーブルへ変換します。
+    /// </summary>
+    /// <param name="rows">表示する工数差異です。</param>
+    /// <param name="headers">列見出しです。</param>
+    /// <param name="grayUnmapped">
+    /// ワーク対応表が未登録の行を灰色表示する場合はtrueです。
+    /// </param>
+    /// <returns>HTML形式のテーブルです。</returns>
     private static string BuildTableHtml(List<WorkMismatchRow> rows, string[] headers, bool grayUnmapped)
     {
         var sb = new StringBuilder();
@@ -533,8 +798,8 @@ public sealed class CSharpWorkingTimeCheckerStep
                 sb.Append($"<td style=\"border: 1px solid #d0d0d0; padding: 7px 8px; background-color: {bg}; {borderTop}\">{WebUtility.HtmlEncode(r.EmpName)}</td>");
                 sb.Append($"<td style=\"border: 1px solid #d0d0d0; padding: 7px 8px; background-color: {bg}; {borderTop}\">{WebUtility.HtmlEncode(r.WorkName)}</td>");
                 sb.Append($"<td style=\"border: 1px solid #d0d0d0; padding: 7px 8px; background-color: {bg}; text-align: right; {borderTop}\">{r.Day}</td>");
-                sb.Append($"<td style=\"border: 1px solid #d0d0d0; padding: 7px 8px; background-color: {bg}; font-weight: bold; text-align: right; {borderTop}\">{r.HoursA:F2}</td>");
-                sb.Append($"<td style=\"border: 1px solid #d0d0d0; padding: 7px 8px; background-color: {bg}; font-weight: bold; text-align: right; {borderTop}\">{r.HoursB:F2}</td>");
+                sb.Append($"<td style=\"border: 1px solid #d0d0d0; padding: 7px 8px; background-color: {bg}; font-weight: bold; text-align: right; {borderTop}\">{r.SourceHours:F2}</td>");
+                sb.Append($"<td style=\"border: 1px solid #d0d0d0; padding: 7px 8px; background-color: {bg}; font-weight: bold; text-align: right; {borderTop}\">{r.ComparisonHours:F2}</td>");
                 sb.Append($"<td style=\"border: 1px solid #d0d0d0; padding: 7px 8px; background-color: {bg}; {(isUnmapped ? "font-weight: bold;" : "")} {borderTop}\">{WebUtility.HtmlEncode(r.MappingStatus)}</td>");
                 sb.Append("</tr>");
                 prevId = r.EmpId;
@@ -544,6 +809,12 @@ public sealed class CSharpWorkingTimeCheckerStep
         return sb.ToString();
     }
 
+    /// <summary>
+    /// 勤務日がワーク予定期間外となっている明細を
+    /// HTMLテーブルへ変換します。
+    /// </summary>
+    /// <param name="rows">表示する予定期間外の勤務明細です。</param>
+    /// <returns>HTML形式のテーブルです。</returns>
     private static string BuildWorkdayTableHtml(List<WorkdayMismatch> rows)
     {
         var sb = new StringBuilder();
@@ -559,6 +830,12 @@ public sealed class CSharpWorkingTimeCheckerStep
         return sb.ToString();
     }
 
+    /// <summary>
+    /// 備考が入力されていない社内工数明細を
+    /// HTMLテーブルへ変換します。
+    /// </summary>
+    /// <param name="rows">表示する備考未入力明細です。</param>
+    /// <returns>HTML形式のテーブルです。</returns>
     private static string BuildNoNotesTableHtml(List<LocalTaskNoNote> rows)
     {
         var sb = new StringBuilder();
@@ -574,6 +851,12 @@ public sealed class CSharpWorkingTimeCheckerStep
         return sb.ToString();
     }
 
+    /// <summary>
+    /// 社員ごとの最終勤務入力日をHTMLテーブルへ変換します。
+    /// </summary>
+    /// <param name="lastDays">社員番号ごとの最終勤務日です。</param>
+    /// <param name="names">社員番号ごとの氏名です。</param>
+    /// <returns>HTML形式のテーブルです。</returns>
     private static string BuildLastDaysTableHtml(Dictionary<string, int> lastDays, Dictionary<string, string> names)
     {
         var sb = new StringBuilder();
@@ -584,6 +867,15 @@ public sealed class CSharpWorkingTimeCheckerStep
         return sb.ToString();
     }
 
+    /// <summary>
+    /// チェック対象社員と社内工数対象状態を
+    /// HTMLテーブルへ変換します。
+    /// </summary>
+    /// <param name="checkMembers">
+    /// 社員番号ごとの社内工数対象フラグです。
+    /// </param>
+    /// <param name="names">社員番号ごとの氏名です。</param>
+    /// <returns>HTML形式のテーブルです。</returns>
     private static string BuildMembersTableHtml(Dictionary<string, bool> checkMembers, Dictionary<string, string> names)
     {
         var sb = new StringBuilder();
@@ -594,6 +886,11 @@ public sealed class CSharpWorkingTimeCheckerStep
         return sb.ToString();
     }
 
+    /// <summary>
+    /// 指定ファイルを参照するConfluence添付リンクを生成します。
+    /// </summary>
+    /// <param name="filePaths">添付ファイルのパス一覧です。</param>
+    /// <returns>Confluence Storage Format形式の添付リンクです。</returns>
     private static string BuildAttachmentLinks(IEnumerable<string> filePaths)
     {
         var sb = new StringBuilder();
@@ -607,19 +904,6 @@ public sealed class CSharpWorkingTimeCheckerStep
     #endregion
 
     #region Utilities
-    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private static void SendOutlookMail(string toAddress, string subject, string htmlBody)
-    {
-        var outlookType = Type.GetTypeFromProgID("Outlook.Application");
-        if (outlookType == null) throw new InvalidOperationException("Outlook がインストールされていません。");
-        dynamic outlook = Activator.CreateInstance(outlookType)!;
-        dynamic mail = outlook.CreateItem(0);
-        mail.To = toAddress;
-        mail.Subject = subject;
-        mail.BodyFormat = 2; // HTML
-        mail.HTMLBody = htmlBody;
-        mail.Send();
-    }
 
     private string ResolvePath(string configPath, string key, DateTime targetMonth)
     {
@@ -641,8 +925,16 @@ public sealed class CSharpWorkingTimeCheckerStep
             return new DateTime(now.Year, now.Month, 1);
         }
         var formats = new[] { "yyyy-MM", "yyyy-M", "yyyy/MM", "yyyy/M" };
-        return DateTime.TryParseExact(text, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
-            ? new DateTime(d.Year, d.Month, 1) : DateTime.Now;
+
+        if (DateTime.TryParseExact(text, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+        {
+            return new DateTime(d.Year, d.Month, 1);
+        }
+        else
+        {
+            throw new InvalidDataException("system.target_monthの形式が不正です。");
+        }
+
     }
 
     private static string NormalizeEmpId(string? val)
@@ -676,8 +968,36 @@ public sealed class CSharpWorkingTimeCheckerStep
         return result.ToArray();
     }
 
-    private sealed record WorkMismatchRow(string EmpId, string EmpName, string WorkName, int Day, double HoursA, double HoursB, string MappingStatus);
+    /// <summary>
+    /// 工数表とWeb勤怠の工数突合における1日単位の差異情報を表します。
+    /// </summary>
+    /// <param name="EmpId">社員番号。</param>
+    /// <param name="EmpName">社員氏名。</param>
+    /// <param name="WorkName">比較対象のプロジェクト・タスク名またはワーク名。</param>
+    /// <param name="Day">対象日(1〜31)。</param>
+    /// <param name="SourceHours">基準側の工数（時間）。</param>
+    /// <param name="ComparisonHours">比較対象側の工数（時間）。</param>
+    /// <param name="MappingStatus">ワーク対応表への登録状態（「登録済み」または「未登録」）。</param>
+    private sealed record WorkMismatchRow(string EmpId, string EmpName, string WorkName, int Day, double SourceHours, double ComparisonHours, string MappingStatus);
+
+    /// <summary>
+    /// 勤務日がワークの予定期間外である明細を表します。
+    /// </summary>
+    /// <param name="EmpId">社員番号です。</param>
+    /// <param name="EmpName">社員氏名です。</param>
+    /// <param name="WorkName">比較対象のワーク名です。</param>
+    /// <param name="WorkDate">勤務日です。</param>
+    /// <param name="StartDate">ワークの開始日です。</param>
+    /// <param name="EndDate">ワークの終了日です。</param>
     private sealed record WorkdayMismatch(string EmpId, string EmpName, string WorkName, string WorkDate, string StartDate, string EndDate);
+
+    /// <summary>
+    /// 備考が入力されていない社内工数明細を表します。
+    /// </summary>
+    /// <param name="EmpId">社員番号です。</param>
+    /// <param name="EmpName">社員氏名です。</param>
+    /// <param name="WorkName">比較対象のワーク名です。</param>
+    /// <param name="Day">対象日です。</param>
     private sealed record LocalTaskNoNote(string EmpId, string EmpName, string WorkName, int Day);
     #endregion
 }

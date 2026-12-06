@@ -6,15 +6,19 @@
 /// </summary>
 public sealed class WorkloadAggregationRunner
 {
-    private readonly AggregationSettingsReader
-        _settingsReader;
+    /// <summary>集計ブックの設定を読み取るリーダーです。</summary>
+    private readonly AggregationSettingsReader _settingsReader;
 
-    private readonly MemberWorkbookReader
-        _memberReader;
+    /// <summary>各メンバーの個人工数表を読み取るリーダーです。</summary>
+    private readonly MemberWorkbookReader _memberReader;
 
-    private readonly AggregationWorkbookWriter
-        _workbookWriter;
+    /// <summary>集計結果を出力ブックへ書き込むライターです。</summary>
+    private readonly AggregationWorkbookWriter _workbookWriter;
 
+    /// <summary>
+    /// 既定の設定リーダー、個人工数表リーダー、
+    /// 集計ブックライターを使用して初期化します。
+    /// </summary>
     public WorkloadAggregationRunner()
         : this(
             new AggregationSettingsReader(),
@@ -24,6 +28,12 @@ public sealed class WorkloadAggregationRunner
     {
     }
 
+    /// <summary>
+    /// 指定された依存オブジェクトを使用して初期化します。
+    /// </summary>
+    /// <param name="settingsReader">集計設定のリーダーです。</param>
+    /// <param name="memberReader">個人工数表のリーダーです。</param>
+    /// <param name="workbookWriter">集計ブックのライターです。</param>
     internal WorkloadAggregationRunner(
         AggregationSettingsReader settingsReader,
         MemberWorkbookReader memberReader,
@@ -39,6 +49,22 @@ public sealed class WorkloadAggregationRunner
             workbookWriter;
     }
 
+    /// <summary>
+    /// 設定されたメンバーの個人工数表を読み込み、
+    /// 集計結果を指定した出力ブックへ書き込みます。
+    /// </summary>
+    /// <remarks>
+    /// 個人工数表が存在しないメンバーはスキップします。
+    /// 読込みエラーが1件以上ある場合は、ブックを書き込まず
+    /// <see cref="WorkloadAggregationException"/>を送出します。
+    /// </remarks>
+    /// <param name="sourceWorkbookPath">設定を読み取る元の集計ブックです。</param>
+    /// <param name="destinationWorkbookPath">集計結果の出力先です。</param>
+    /// <param name="writeLog">処理状況を出力するログ処理です。</param>
+    /// <returns>処理人数と出力行数を含む集計結果です。</returns>
+    /// <exception cref="WorkloadAggregationException">
+    /// 1件以上の個人工数表の読込みに失敗した場合に発生します。
+    /// </exception>
     public WorkloadAggregationResult Run(
         string sourceWorkbookPath,
         string destinationWorkbookPath,
@@ -320,6 +346,16 @@ public sealed class WorkloadAggregationRunner
     }
 }
 
+/// <summary>
+/// 工数集計ブックへ書き込む工数明細と残業集計データを表します。
+/// </summary>
+/// <param name="Year">集計対象年です。</param>
+/// <param name="Month">集計対象月です。</param>
+/// <param name="MonthlySheetName">読込み対象の月度シート名です。</param>
+/// <param name="WorkRows">工数一覧表へ書き込む明細です。</param>
+/// <param name="OvertimeRows">
+/// 残業・社内工数時間シートへ書き込む明細です。
+/// </param>
 public sealed record WorkloadAggregationData(
     int Year,
     int Month,
@@ -328,6 +364,20 @@ public sealed record WorkloadAggregationData(
     IReadOnlyList<AggregatedOvertimeRow> OvertimeRows
 );
 
+/// <summary>
+/// 工数一覧表へ出力する1件の集計済み工数明細を表します。
+/// </summary>
+/// <param name="MemberConfigRow">設定シート上のメンバー行番号です。</param>
+/// <param name="EmployeeNumber">社員番号です。</param>
+/// <param name="FullName">社員氏名です。</param>
+/// <param name="SourceWorkbookPath">読込み元の個人工数表パスです。</param>
+/// <param name="SourceRowNumber">個人工数表上のプロジェクト行番号です。</param>
+/// <param name="SourceValues">転記元セルの文字列値です。</param>
+/// <param name="TypedSourceValues">転記元セルの型情報付き値です。</param>
+/// <param name="ProjectName">プロジェクト名です。</param>
+/// <param name="TaskName">タスク名です。</param>
+/// <param name="Note">備考です。</param>
+/// <param name="TotalHours">月間合計工数です。</param>
 public sealed record AggregatedWorkRow(
     int MemberConfigRow,
     string EmployeeNumber,
@@ -342,6 +392,16 @@ public sealed record AggregatedWorkRow(
     double TotalHours
 );
 
+/// <summary>
+/// 残業・社内工数時間シートへ出力する1人分の集計結果を表します。
+/// </summary>
+/// <param name="MemberConfigRow">設定シート上のメンバー行番号です。</param>
+/// <param name="EmployeeNumber">社員番号です。</param>
+/// <param name="FullName">社員氏名です。</param>
+/// <param name="OvertimeHours">残業時間です。</param>
+/// <param name="InternalWorkHours">社内工数時間です。</param>
+/// <param name="TravelCost">交通費です。</param>
+/// <param name="PrimaryExternalWork">工数が最も大きい社外ワーク名です。</param>
 public sealed record AggregatedOvertimeRow(
     int MemberConfigRow,
     string EmployeeNumber,
@@ -352,6 +412,19 @@ public sealed record AggregatedOvertimeRow(
     string PrimaryExternalWork
 );
 
+/// <summary>
+/// 個人工数表の集計処理結果を表します。
+/// </summary>
+/// <param name="SourceWorkbookPath">コピー元の集計ブックです。</param>
+/// <param name="DestinationWorkbookPath">集計結果の出力先です。</param>
+/// <param name="Year">集計対象年です。</param>
+/// <param name="Month">集計対象月です。</param>
+/// <param name="ConfiguredMemberCount">設定シートに登録された人数です。</param>
+/// <param name="SuccessMemberCount">正常に読み込めた人数です。</param>
+/// <param name="MissingFileCount">個人工数表が存在しなかった人数です。</param>
+/// <param name="ErrorCount">読込みエラーが発生した人数です。</param>
+/// <param name="WorkRowCount">工数一覧表へ出力した行数です。</param>
+/// <param name="OvertimeRowCount">残業集計へ出力した行数です。</param>
 public sealed record WorkloadAggregationResult(
     string SourceWorkbookPath,
     string DestinationWorkbookPath,
@@ -365,6 +438,15 @@ public sealed record WorkloadAggregationResult(
     int OvertimeRowCount
 );
 
+/// <summary>
+/// 個人工数表の読込み時に発生したメンバー単位のエラーを表します。
+/// </summary>
+/// <param name="MemberConfigRow">設定シート上の行番号です。</param>
+/// <param name="EmployeeNumber">社員番号です。</param>
+/// <param name="FullName">社員氏名です。</param>
+/// <param name="WorkbookPath">読込み対象の個人工数表です。</param>
+/// <param name="ErrorType">発生した例外の型名です。</param>
+/// <param name="Message">例外の詳細文字列です。</param>
 public sealed record WorkloadAggregationError(
     int MemberConfigRow,
     string EmployeeNumber,
@@ -374,9 +456,17 @@ public sealed record WorkloadAggregationError(
     string Message
 );
 
+/// <summary>
+/// 1件以上の個人工数表の読込みに失敗したことを表します。
+/// </summary>
 public sealed class WorkloadAggregationException
     : Exception
 {
+    /// <summary>
+    /// 個人工数表の読込みエラーを格納した例外を初期化します。
+    /// </summary>
+    /// <param name="message">例外の概要です。</param>
+    /// <param name="errors">メンバーごとの読込みエラーです。</param>
     public WorkloadAggregationException(
         string message,
         IReadOnlyList<WorkloadAggregationError> errors)
@@ -385,6 +475,9 @@ public sealed class WorkloadAggregationException
         Errors = errors;
     }
 
+    /// <summary>
+    /// メンバーごとに発生した個人工数表の読込みエラーを取得します。
+    /// </summary>
     public IReadOnlyList<WorkloadAggregationError>
         Errors
     { get; }

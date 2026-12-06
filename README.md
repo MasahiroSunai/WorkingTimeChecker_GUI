@@ -357,7 +357,7 @@ Release作成時には次を確認します。
 ## Releaseの構成
 
 ```text
-WorkingTimeChecker_1.0.4_win-x64
+WorkingTimeChecker_<GuiVersion>_<RuntimeIdentifier>
 ├─ Application
 │  ├─ WorkingTimeChecker.Gui.exe
 │  ├─ Defaults

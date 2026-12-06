@@ -10,20 +10,59 @@ namespace WorkingTimeChecker.Core.Workload;
 /// </summary>
 public sealed class AggregationWorkbookWriter
 {
-    private const string WorkSheetName =
-        "工数一覧表";
+    /// <summary>工数明細を書き込むシート名です。</summary>
+    private const string WorkSheetName = "工数一覧表";
 
-    private const string OvertimeSheetName =
-        "残業・社内工数時間";
+    /// <summary>残業・社内工数を書き込むシート名です。</summary>
+    private const string OvertimeSheetName = "残業・社内工数時間";
 
+    /// <summary>工数一覧表のデータ開始行です。</summary>
     private const uint WorkStartRow = 7;
+
+    /// <summary>工数一覧表へ書き込む最初の列番号（B列）です。</summary>
     private const int WorkFirstColumn = 2;
+
+    /// <summary>工数一覧表へ書き込む最後の列番号（AR列）です。</summary>
     private const int WorkLastColumn = 44;
 
+    /// <summary>残業・社内工数のデータ開始行です。</summary>
     private const uint OvertimeStartRow = 3;
+
+    /// <summary>残業・社内工数の最初の列番号（B列）です。</summary>
     private const int OvertimeFirstColumn = 2;
+
+    /// <summary>残業・社内工数の最後の列番号（F列）です。</summary>
     private const int OvertimeLastColumn = 6;
 
+    /// <summary>
+    /// 元の集計ブックを出力先へコピーし、
+    /// 工数一覧表と残業・社内工数時間シートを更新します。
+    /// </summary>
+    /// <remarks>
+    /// マクロ付きブックをOpen XML SDKで更新し、
+    /// 次回Excel起動時に全数式を再計算するよう設定します。
+    /// </remarks>
+    /// <param name="sourceWorkbookPath">
+    /// コピー元の工数集計ブックです。
+    /// </param>
+    /// <param name="destinationWorkbookPath">
+    /// 更新後ブックの出力先です。
+    /// </param>
+    /// <param name="data">
+    /// 工数明細と残業・社内工数の集計結果です。
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// コピー元または出力先のパスが空の場合に発生します。
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    /// dataがnullの場合に発生します。
+    /// </exception>
+    /// <exception cref="FileNotFoundException">
+    /// コピー元ブックが存在しない場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// コピー元と出力先が同じ、またはWorkbookPartや対象シートがない場合に発生します。
+    /// </exception>
     public void Write(
         string sourceWorkbookPath,
         string destinationWorkbookPath,

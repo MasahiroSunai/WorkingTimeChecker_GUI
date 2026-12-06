@@ -51,7 +51,7 @@ public partial class CredentialSettingsWindow : Window
         RefreshStatus();
 
         MessageText.Text =
-            "パスワード、TOTP秘密鍵、トークンは表示しません。" +
+            "パスワード、認証トークンは表示しません。" +
             "変更する項目だけ入力してください。";
     }
 
@@ -184,8 +184,8 @@ public partial class CredentialSettingsWindow : Window
     }
 
     /// <summary>
-    /// 保存済みのIDだけを画面へ表示します。
-    /// パスワード、TOTP秘密鍵、トークンは表示しません。
+    /// 保存済みのユーザーIDのみを画面へ表示します。
+    /// パスワードおよび認証トークンは表示しません。
     /// </summary>
     private void LoadRegisteredUserIds()
     {
@@ -207,8 +207,7 @@ public partial class CredentialSettingsWindow : Window
     }
 
     /// <summary>
-    /// パスワード、TOTP秘密鍵、トークンの
-    /// 登録済み表示を更新します。
+    /// パスワードおよび認証トークンの登録済みマスク表示を更新します。
     /// 実際の値や文字数は表示しません。
     /// </summary>
     private void RefreshSecretMaskStatus()

@@ -11,6 +11,10 @@ using WorkingTimeChecker.Gui.Services;
 
 namespace WorkingTimeChecker.Gui.ViewModels;
 
+/// <summary>
+/// メイン画面のステップ選択、設定検証、CLI実行、
+/// キャンセル、ログ表示を管理します。
+/// </summary>
 public partial class MainWindowViewModel : ObservableObject
 {
     private static readonly string[] StepOrder = [
@@ -18,6 +22,7 @@ public partial class MainWindowViewModel : ObservableObject
         "ExcelMacro",
         "WebAttendanceDownload",
         "WorkingTimeChecker",
+        "SendMail",
         "CopyConfluence",
         "PostRocketChat"
     ];
@@ -33,7 +38,6 @@ public partial class MainWindowViewModel : ObservableObject
     private string _executablePath = string.Empty;
     private string _configPath = string.Empty;
     private string _logDirectory = string.Empty;
-    private string _envFilePath = string.Empty;
 
     #region Observable Properties (状態・表示)
 
@@ -72,7 +76,10 @@ public partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private string executionModeText = "確認中";
 
+    /// <summary>処理を実行していない場合はtrueです。</summary>
     public bool IsNotRunning => !IsRunning;
+
+    /// <summary>設定が有効で、処理を開始できる場合はtrueです。</summary>
     public bool CanRun => IsNotRunning && !HasConfigurationError;
 
     #endregion
@@ -102,20 +109,42 @@ public partial class MainWindowViewModel : ObservableObject
 
     #endregion
 
+    /// <summary>
+    /// 指定されたダイアログサービスを使用して
+    /// メイン画面のViewModelを初期化します。
+    /// </summary>
+    /// <param name="dialogService">
+    /// ダイアログ表示サービスです。
+    /// nullの場合は<see cref="WindowsDialogService"/>を使用します。
+    /// </param>
     public MainWindowViewModel(IDialogService? dialogService = null)
     {
         _dialogService = dialogService ?? new WindowsDialogService();
     }
 
+    /// <summary>
+    /// 導入済みRuntimeとアプリケーションパスを設定し、
+    /// 画面表示用の設定と起動ログを読み込みます。
+    /// </summary>
+    /// <param name="runtimeInstallResult">Runtimeの導入結果です。</param>
+    /// <param name="configCopied">
+    /// 初期設定ファイルをコピーした場合はtrueです。
+    /// </param>
+    /// <param name="startupMessages">起動処理中に記録されたメッセージです。</param>
+    /// <exception cref="ArgumentNullException">
+    /// runtimeInstallResultまたはstartupMessagesがnullの場合に発生します。
+    /// </exception>
     public void Initialize(RuntimeInstallResult runtimeInstallResult, bool configCopied, IReadOnlyList<string> startupMessages)
     {
+        ArgumentNullException.ThrowIfNull(runtimeInstallResult);
+        ArgumentNullException.ThrowIfNull(startupMessages);
+
         ExecutablePath = runtimeInstallResult.CliExecutablePath;
         RuntimeVersion = runtimeInstallResult.RuntimeVersion;
         _executablePath = runtimeInstallResult.CliExecutablePath;
         _publishDirectory = Path.GetDirectoryName(_executablePath) ?? string.Empty;
         _configPath = ApplicationPaths.ConfigFilePath;
         _logDirectory = ApplicationPaths.LogDirectory;
-        _envFilePath = ApplicationPaths.EnvFilePath;
 
         ReloadSettings();
 
@@ -290,6 +319,13 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// config.yamlを再読み込みし、対象年月と実行モードを更新します。
+    /// </summary>
+    /// <remarks>
+    /// 読込みに失敗した場合、例外は呼び出し元へ送出せず、
+    /// 設定エラー状態、ログ、エラーダイアログへ反映します。
+    /// </remarks>
     [RelayCommand(CanExecute = nameof(IsNotRunning))]
     public void ReloadSettings()
     {
@@ -424,8 +460,6 @@ public partial class MainWindowViewModel : ObservableObject
         startInfo.ArgumentList.Add(_configPath);
         startInfo.ArgumentList.Add("--log-directory");
         startInfo.ArgumentList.Add(_logDirectory);
-        startInfo.ArgumentList.Add("--env");
-        startInfo.ArgumentList.Add(_envFilePath);
 
         using var process = new Process
         {
@@ -517,6 +551,10 @@ public partial class MainWindowViewModel : ObservableObject
         });
     }
 
+    /// <summary>
+    /// アプリケーション終了時に実行中のCLIをキャンセルし、
+    /// 必要に応じてプロセスツリーを終了します。
+    /// </summary>
     public void CleanupOnExit()
     {
         _cancellationTokenSource?.Cancel();

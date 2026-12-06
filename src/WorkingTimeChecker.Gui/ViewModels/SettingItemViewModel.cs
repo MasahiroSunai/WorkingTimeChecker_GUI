@@ -1,22 +1,44 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
-using DocumentFormat.OpenXml;
 
 namespace WorkingTimeChecker.Gui.ViewModels;
 
+/// <summary>
+/// 設定項目の入力方法を表します。
+/// </summary>
 public enum SettingEditorType
 {
+    /// <summary>文字列入力です。</summary>
     Text,
+
+    /// <summary>整数入力です。</summary>
     Integer,
+
+    /// <summary>真偽値の選択です。</summary>
     Boolean,
+
+    /// <summary>本番実行またはテスト実行の選択です。</summary>
     ExecutionMode,
 }
 
+/// <summary>
+/// config.yamlの1設定項目と、画面上の編集状態を表します。
+/// </summary>
 public sealed partial class SettingItemViewModel : ObservableObject
 {
+    /// <summary>設定項目の完全なYAMLキーを取得します。</summary>
     public string FullKey { get; }
+
+    /// <summary>画面へ表示する設定名を取得します。</summary>
     public string DisplayName { get; }
+
+    /// <summary>設定項目の完全なYAMLキーをツールチップとして取得します。</summary>
     public string ToolTip => FullKey;
+
+    /// <summary>設定項目の入力方法を取得します。</summary>
     public SettingEditorType EditorType { get; }
+
+    /// <summary>選択可能な値を取得します。</summary>
+    public IReadOnlyList<string>? Options { get; }
 
     [ObservableProperty]
     private string stringValue = string.Empty;
@@ -27,8 +49,13 @@ public sealed partial class SettingItemViewModel : ObservableObject
     [ObservableProperty]
     private int selectedIndex;
 
-    public IReadOnlyList<string>? Options { get; }
-
+    /// <summary>
+    /// YAML設定項目の表示名、現在値、入力方法を初期化します。
+    /// </summary>
+    /// <param name="fullKey">セクションを含む完全なYAMLキーです。</param>
+    /// <param name="displayName">画面へ表示する設定名です。</param>
+    /// <param name="value">現在の設定値です。</param>
+    /// <param name="editorType">画面上の入力方法です。</param>
     public SettingItemViewModel(
         string fullKey,
         string displayName,
@@ -60,8 +87,12 @@ public sealed partial class SettingItemViewModel : ObservableObject
     }
 
     /// <summary>
-    /// YAML書き込み用のフォーマットされた値を取得します。
+    /// 現在の編集値をconfig.yamlへ保存できる形式へ変換します。
     /// </summary>
+    /// <returns>YAMLへ書き込むスカラー値です。</returns>
+    /// <exception cref="FormatException">
+    /// 整数項目の値を整数へ変換できない場合に発生します。
+    /// </exception>
     public string GetFormattedYamlValue()
     {
         return EditorType switch

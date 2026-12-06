@@ -9,21 +9,31 @@ namespace WorkingTimeChecker.Core.Workload;
 /// </summary>
 public sealed class AggregationReadBackValidator
 {
-    private const string WorkSheetName =
-        "工数一覧表";
+    /// <summary>工数明細を書き込むシート名です。</summary>
+    private const string WorkSheetName = "工数一覧表";
 
-    private const string OvertimeSheetName =
-        "残業・社内工数時間";
+    /// <summary>残業・社内工数集計を書き込むシート名です。</summary>
+    private const string OvertimeSheetName = "残業・社内工数時間";
 
+    /// <summary>工数明細のデータ開始行です。</summary>
     private const uint WorkStartRow = 7;
+
+    /// <summary>残業・社内工数のデータ開始行です。</summary>
     private const uint OvertimeStartRow = 3;
 
-    private readonly AggregationSettingsReader
-        _settingsReader;
+    /// <summary>
+    /// 集計ブックから対象年月とメンバー設定を読み取るリーダーです。
+    /// </summary>
+    private readonly AggregationSettingsReader _settingsReader;
 
-    private readonly MemberWorkbookReader
-        _memberReader;
+    /// <summary>
+    /// 個人工数表から検証用の期待値を読み取るリーダーです。
+    /// </summary>
+    private readonly MemberWorkbookReader _memberReader;
 
+    /// <summary>
+    /// 既定の各リーダーを使用して検証処理を初期化します。
+    /// </summary>
     public AggregationReadBackValidator()
         : this(
             new AggregationSettingsReader(),
@@ -32,6 +42,11 @@ public sealed class AggregationReadBackValidator
     {
     }
 
+    /// <summary>
+    /// 指定されたリーダーを使用して検証処理を初期化します。
+    /// </summary>
+    /// <param name="settingsReader">集計設定のリーダーです。</param>
+    /// <param name="memberReader">個人工数表のリーダーです。</param>
     internal AggregationReadBackValidator(
         AggregationSettingsReader settingsReader,
         MemberWorkbookReader memberReader)
@@ -43,6 +58,26 @@ public sealed class AggregationReadBackValidator
             memberReader;
     }
 
+    /// <summary>
+    /// 集計後ブックを読み戻し、個人工数表から再作成した期待値と比較します。
+    /// </summary>
+    /// <remarks>
+    /// 工数行数、残業行数、セル値、VBAプロジェクトの存在を検証します。
+    /// </remarks>
+    /// <param name="sourceWorkbookPath">
+    /// 設定と個人工数表の参照元となる集計ブックです。
+    /// </param>
+    /// <param name="outputWorkbookPath">
+    /// 読み戻して検証する集計後ブックです。
+    /// </param>
+    /// <param name="writeLog">処理状況を出力するログ処理です。</param>
+    /// <returns>行数、セル値、VBA保持状態を含む検証結果です。</returns>
+    /// <exception cref="FileNotFoundException">
+    /// コピー元または検証対象ブックが存在しない場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// WorkbookPartまたは検証対象シートが存在しない場合に発生します。
+    /// </exception>
     public AggregationReadBackResult Validate(
         string sourceWorkbookPath,
         string outputWorkbookPath,
@@ -739,6 +774,18 @@ public sealed class AggregationReadBackValidator
     }
 }
 
+/// <summary>
+/// 集計ブックの読み戻し検証結果を表します。
+/// </summary>
+/// <param name="IsSuccess">すべての検証に成功した場合はtrueです。</param>
+/// <param name="HasVbaProject">VBAプロジェクトが保持されている場合はtrueです。</param>
+/// <param name="ExpectedWorkRowCount">期待する工数明細行数です。</param>
+/// <param name="ActualWorkRowCount">実際の工数明細行数です。</param>
+/// <param name="ExpectedOvertimeRowCount">期待する残業・社内工数行数です。</param>
+/// <param name="ActualOvertimeRowCount">実際の残業・社内工数行数です。</param>
+/// <param name="DifferenceCount">不一致セル数です。</param>
+/// <param name="ReadErrors">個人工数表の読込み時に発生したエラーです。</param>
+/// <param name="Differences">検出されたセル差異です。</param>
 public sealed record AggregationReadBackResult(
     bool IsSuccess,
     bool HasVbaProject,
@@ -751,6 +798,14 @@ public sealed record AggregationReadBackResult(
     IReadOnlyList<AggregationCellDifference> Differences
 );
 
+/// <summary>
+/// 読み戻し検証用の期待値作成時に発生した、
+/// メンバー単位の個人工数表読込みエラーを表します。
+/// </summary>
+/// <param name="EmployeeNumber">社員番号です。</param>
+/// <param name="FullName">社員氏名です。</param>
+/// <param name="WorkbookPath">読込みに失敗した個人工数表のパスです。</param>
+/// <param name="Message">例外の詳細文字列です。</param>
 public sealed record AggregationReadBackError(
     string EmployeeNumber,
     string FullName,
@@ -758,6 +813,16 @@ public sealed record AggregationReadBackError(
     string Message
 );
 
+/// <summary>
+/// 集計ブックの期待値と実際値が異なるセルを表します。
+/// </summary>
+/// <param name="SheetName">差異を検出したシート名です。</param>
+/// <param name="RowNumber">差異を検出した行番号です。</param>
+/// <param name="ColumnName">差異を検出したExcel列名です。</param>
+/// <param name="EmployeeNumber">対象社員番号です。</param>
+/// <param name="FullName">対象社員氏名です。</param>
+/// <param name="Expected">期待値です。</param>
+/// <param name="Actual">実際値です。</param>
 public sealed record AggregationCellDifference(
     string SheetName,
     int RowNumber,
@@ -768,6 +833,16 @@ public sealed record AggregationCellDifference(
     string Actual
 );
 
+/// <summary>
+/// 個人工数表から作成した、工数一覧表の期待値を表します。
+/// </summary>
+/// <param name="EmployeeNumber">社員番号です。</param>
+/// <param name="FullName">社員氏名です。</param>
+/// <param name="SourceWorkbookPath">期待値の読込み元ブックです。</param>
+/// <param name="SourceRowNumber">読込み元の行番号です。</param>
+/// <param name="TypedSourceValues">B列からAP列までの期待値です。</param>
+/// <param name="TaskName">J列へ出力するタスク名です。</param>
+/// <param name="Note">K列へ出力する備考です。</param>
 internal sealed record ExpectedAggregationWorkRow(
     string EmployeeNumber,
     string FullName,
@@ -778,6 +853,15 @@ internal sealed record ExpectedAggregationWorkRow(
     string Note
 );
 
+/// <summary>
+/// 個人工数表から作成した、残業・社内工数集計の期待値を表します。
+/// </summary>
+/// <param name="EmployeeNumber">社員番号です。</param>
+/// <param name="FullName">社員氏名です。</param>
+/// <param name="OvertimeHours">期待する残業時間です。</param>
+/// <param name="InternalWorkHours">期待する社内工数時間です。</param>
+/// <param name="TravelCost">期待する交通費です。</param>
+/// <param name="PrimaryExternalWork">期待する主な社外ワーク名です。</param>
 internal sealed record ExpectedAggregationOvertimeRow(
     string EmployeeNumber,
     string FullName,

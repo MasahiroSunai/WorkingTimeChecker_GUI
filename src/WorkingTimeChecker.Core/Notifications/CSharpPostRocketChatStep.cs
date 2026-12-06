@@ -5,10 +5,51 @@ using WorkingTimeChecker.Core.Security;
 
 namespace WorkingTimeChecker.Core.Notifications;
 
+/// <summary>
+/// 工数表とWeb勤怠の相違確認完了をRocket.Chatへ通知します。
+/// </summary>
+/// <remarks>
+/// Dry run時は送信せず、送信予定メッセージをログへ出力します。
+/// </remarks>
 public sealed class CSharpPostRocketChatStep
 {
+    /// <summary>
+    /// Rocket.Chat、Confluence、対象年月の設定を読み取るサービスです。
+    /// </summary>
     private readonly ConfigFileService _configFileService = new();
 
+    /// <summary>
+    /// Rocket.Chat通知ステップを実行します。
+    /// </summary>
+    /// <param name="configPath">
+    /// 実行時に使用するconfig.yamlのパスです。
+    /// </param>
+    /// <param name="writeLog">
+    /// 処理状況を出力するログ処理です。
+    /// </param>
+    /// <param name="cancellationToken">
+    /// 処理のキャンセルトークンです。
+    /// </param>
+    /// <returns>正常終了時は0です。</returns>
+    /// <exception cref="ArgumentException">
+    /// configPathが空の場合に発生します。
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    /// writeLogがnullの場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidDataException">
+    /// 必須設定または対象年月の形式が不正な場合に発生します。
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// 処理がキャンセルされた場合に発生します。
+    /// </exception>
+    /// <exception cref="HttpRequestException">
+    /// 外部サービスへのHTTP要求に失敗した場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Rocket.ChatのユーザーIDまたは認証トークンが
+    /// 環境変数に設定されていない場合に発生します。
+    /// </exception>
     public async Task<int> RunAsync(
         string configPath,
         Action<string> writeLog,
@@ -63,6 +104,13 @@ public sealed class CSharpPostRocketChatStep
                $"geniieWikiURL: {geniieUrl}/pages/viewpage.action?pageId={geniiePageId}";
     }
 
+    /// <summary>
+    /// Rocket.Chat REST APIのchat.postMessageへメッセージを送信します。
+    /// </summary>
+    /// <remarks>
+    /// 設定されている場合は、Windows証明書ストアの
+    /// クライアント証明書を送信時に使用します。
+    /// </remarks>
     private static async Task PostMessageAsync(
         string serverUrl,
         string roomName,
@@ -73,24 +121,13 @@ public sealed class CSharpPostRocketChatStep
         CancellationToken cancellationToken)
     {
         using var handler = new HttpClientHandler();
-        handler.ServerCertificateCustomValidationCallback = (_, _, _, _) => true;
 
         X509Certificate2? clientCertificate = null;
         if (!string.IsNullOrWhiteSpace(certificateSubjectName))
         {
+            // Windows証明書ストア (CurrentUser\My) からサブジェクト名完全一致/部分一致で
+            // 有効期限が最も新しい秘密鍵付き証明書を自動バインドします。
             clientCertificate = ClientCertificateLoader.LoadRequired(certificateSubjectName);
-            if (clientCertificate is null)
-            {
-                throw new InvalidOperationException(
-                    "Windows証明書ストアに" +
-                    "有効な秘密鍵付きクライアント証明書が" +
-                    "見つかりません。" +
-                    Environment.NewLine +
-                    "証明書名: " +
-                    certificateSubjectName +
-                    Environment.NewLine +
-                    "保存先: 現在のユーザー / 個人");
-            }
 
             handler.ClientCertificateOptions = ClientCertificateOption.Manual;
             handler.ClientCertificates.Add(clientCertificate);
@@ -161,8 +198,14 @@ public sealed class CSharpPostRocketChatStep
             return new DateTime(now.Year, now.Month, 1);
         }
         var acceptedFormats = new[] { "yyyy-MM", "yyyy-M", "yyyy/MM", "yyyy/M" };
-        return DateTime.TryParseExact(targetMonthText, acceptedFormats, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)
-            ? new DateTime(d.Year, d.Month, 1)
-            : DateTime.Now;
+
+        if (DateTime.TryParseExact(targetMonthText, acceptedFormats, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d))
+        {
+            return new DateTime(d.Year, d.Month, 1);
+        }
+        else
+        {
+            throw new InvalidDataException("system.target_monthの形式が不正です。");
+        }
     }
 }

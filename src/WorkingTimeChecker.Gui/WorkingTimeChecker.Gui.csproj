@@ -11,6 +11,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <Company>PERSOL_CROSS_TECHNOLOGY</Company>
+    <BaseOutputPath>..\..\bin\</BaseOutputPath>
+    <PackageIcon>WorkingTimeChecker.ico</PackageIcon>
   </PropertyGroup>
   <ItemGroup>
     <Content Include="..\..\config\config.example.yaml">
@@ -30,5 +32,11 @@
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\WorkingTimeChecker.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="Assets\WorkingTimeChecker.ico">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+    </None>
   </ItemGroup>
 </Project>

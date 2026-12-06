@@ -13,7 +13,7 @@ public static class CredentialNames
         "PERSOL_CROSS_TECHNOLOGY/WorkingTimeChecker";
 
     /// <summary>
-    /// 資格情報として管理する環境変数名です。
+    /// Windows資格情報マネージャーで管理する環境変数名を取得します。
     /// </summary>
     public static IReadOnlyList<string>
         RequiredEnvironmentVariableNames
@@ -36,6 +36,9 @@ public static class CredentialNames
     /// <returns>
     /// Windows資格情報の登録名です。
     /// </returns>
+    /// <exception cref="ArgumentException">
+    /// 環境変数名が空、またはWorkingTimeCheckerの管理対象でない場合に発生します。
+    /// </exception>
     public static string GetTargetName(
         string environmentVariableName)
     {
@@ -51,6 +54,12 @@ public static class CredentialNames
     /// <summary>
     /// 対象の環境変数名か確認します。
     /// </summary>
+    /// <param name="environmentVariableName">
+    /// 対象か確認する環境変数名です。
+    /// </param>
+    /// <returns>
+    /// WorkingTimeCheckerが管理する環境変数の場合はtrueです。
+    /// </returns>
     public static bool IsRequiredEnvironmentVariable(
         string environmentVariableName)
     {

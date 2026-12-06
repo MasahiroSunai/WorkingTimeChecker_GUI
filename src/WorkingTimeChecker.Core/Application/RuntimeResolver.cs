@@ -7,6 +7,9 @@ namespace WorkingTimeChecker.Core.Application;
 /// </summary>
 public sealed class RuntimeResolver
 {
+    /// <summary>
+    /// Runtime状態ファイルを読み込む際のJSON設定です。
+    /// </summary>
     private static readonly JsonSerializerOptions
         JsonOptions =
             new()
@@ -20,6 +23,12 @@ public sealed class RuntimeResolver
     /// <returns>
     /// 現在有効なRuntimeの状態です。
     /// </returns>
+    /// <exception cref="FileNotFoundException">
+    /// 有効なRuntime状態ファイルが存在しない場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidDataException">
+    /// 状態ファイルを読み取れない、または内容が不正な場合に発生します。
+    /// </exception>
     public ActiveRuntimeState GetActiveState()
     {
         if (!File.Exists(
@@ -56,6 +65,12 @@ public sealed class RuntimeResolver
     /// <returns>
     /// CLIの絶対パスです。
     /// </returns>
+    /// <exception cref="InvalidDataException">
+    /// Runtime状態またはCLIの相対パスが不正な場合に発生します。
+    /// </exception>
+    /// <exception cref="FileNotFoundException">
+    /// 状態ファイルまたは有効なCLIが存在しない場合に発生します。
+    /// </exception>
     public string GetActiveCliPath()
     {
         var state =
@@ -104,6 +119,9 @@ public sealed class RuntimeResolver
     /// <returns>
     /// Runtimeフォルダーの絶対パスです。
     /// </returns>
+    /// <exception cref="InvalidDataException">
+    /// Runtimeバージョンが空、または許可形式でない場合に発生します。
+    /// </exception>
     public static string GetRuntimeDirectory(
         string runtimeVersion)
     {
@@ -121,6 +139,9 @@ public sealed class RuntimeResolver
     /// <param name="runtimeVersion">
     /// 検証するRuntimeバージョンです。
     /// </param>
+    /// <exception cref="InvalidDataException">
+    /// Runtimeバージョンが空、または許可形式でない場合に発生します。
+    /// </exception>
     public static void ValidateRuntimeVersion(
         string runtimeVersion)
     {

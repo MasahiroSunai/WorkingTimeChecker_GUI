@@ -11,10 +11,40 @@ namespace WorkingTimeChecker.Core.Salesforce;
 /// </summary>
 public sealed class SalesforceCliValidationService
 {
+    /// <summary>
+    /// Salesforce CLI検証に必要な設定を読み取るサービスです。
+    /// </summary>
     private readonly ConfigFileService
         _configFileService =
             new();
 
+    /// <summary>
+    /// Salesforce CLIの存在、Org接続状態、指定レポートへのアクセスを確認します。
+    /// </summary>
+    /// <param name="configPath">実行時に使用するconfig.yamlのパスです。</param>
+    /// <param name="writeLog">検証状況を出力するログ処理です。</param>
+    /// <param name="cancellationToken">処理のキャンセルトークンです。</param>
+    /// <exception cref="ArgumentException">
+    /// configPathが空の場合に発生します。
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    /// writeLogがnullの場合に発生します。
+    /// </exception>
+    /// <exception cref="FileNotFoundException">
+    /// Salesforce CLIが見つからない場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidDataException">
+    /// Salesforce設定またはレポートIDが不正な場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Salesforce CLIの起動、Org接続、またはレポートアクセス確認に失敗した場合に発生します。
+    /// </exception>
+    /// <exception cref="TimeoutException">
+    /// Salesforce CLIが設定された制限時間内に完了しない場合に発生します。
+    /// </exception>
+    /// <exception cref="OperationCanceledException">
+    /// 処理がキャンセルされた場合に発生します。
+    /// </exception>
     public async Task ValidateAsync(
         string configPath,
         Action<string> writeLog,

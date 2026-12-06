@@ -4,8 +4,21 @@ using DocumentFormat.OpenXml.Spreadsheet;
 
 namespace WorkingTimeChecker.Core.Workload;
 
+/// <summary>
+/// Open XML SDKのワークブックからシートとセル値を読み取ります。
+/// </summary>
+/// <remarks>
+/// 行番号と列番号はExcelと同じ1始まりです。
+/// </remarks>
 internal static class ExcelCellReader
 {
+    /// <summary>
+    /// 指定されたシート名のWorksheetPartを取得します。
+    /// </summary>
+    /// <param name="workbookPart">ワークブックパート</param>
+    /// <param name="sheetName">シート名</param>
+    /// <returns>ワークシートパート</returns>
+    /// <exception cref="InvalidOperationException">シートが見つからない場合</exception>
     public static WorksheetPart GetWorksheetPart(
         WorkbookPart workbookPart,
         string sheetName)
@@ -41,6 +54,13 @@ internal static class ExcelCellReader
         );
     }
 
+    /// <summary>
+    /// A1形式のセル参照からセルを取得します。
+    /// セルが存在しない場合はnullです。
+    /// </summary>
+    /// <param name="worksheetPart">ワークシートパート</param>
+    /// <param name="cellReference">セル参照</param>
+    /// <returns>セル、またはnull</returns>
     public static Cell? GetCell(
         WorksheetPart worksheetPart,
         string cellReference)
@@ -57,6 +77,13 @@ internal static class ExcelCellReader
             );
     }
 
+    /// <summary>
+    /// 1始まりの行番号と列番号からセルを取得します。
+    /// </summary>
+    /// <param name="worksheetPart">ワークシートパート</param>
+    /// <param name="rowIndex">行番号</param>
+    /// <param name="columnIndex">列番号</param>
+    /// <returns>セル、またはnull</returns>
     public static Cell? GetCell(
         WorksheetPart worksheetPart,
         uint rowIndex,
@@ -74,6 +101,16 @@ internal static class ExcelCellReader
         );
     }
 
+    /// <summary>
+    /// セルの表示元となる文字列値を取得します。
+    /// </summary>
+    /// <remarks>
+    /// 共有文字列、インライン文字列、真偽値を解決します。
+    /// 数値書式や日付書式の表示変換は行いません。
+    /// </remarks>
+    /// <param name="workbookPart">ワークブックパート</param>
+    /// <param name="cell">セル</param>
+    /// <returns>セルの表示文字列</returns>
     public static string GetCellText(
         WorkbookPart workbookPart,
         Cell? cell)
@@ -151,6 +188,13 @@ internal static class ExcelCellReader
         return rawValue;
     }
 
+    /// <summary>
+    /// セル値をInvariantCultureの数値として取得します。
+    /// </summary>
+    /// <param name="workbookPart">セルを含むワークブックパートです。</param>
+    /// <param name="cell">読み取るセルです。</param>
+    /// <param name="defaultValue">空セルの場合に返す既定値です。</param>
+    /// <returns>セルの数値、または既定値です。</returns>
     public static double GetCellDouble(
         WorkbookPart workbookPart,
         Cell? cell,
@@ -181,6 +225,11 @@ internal static class ExcelCellReader
         );
     }
 
+    /// <summary>
+    /// 1始まりの列番号をExcel列名へ変換します。
+    /// </summary>
+    /// <param name="columnIndex">1始まりの列番号です。</param>
+    /// <returns>A、Z、AAなどの列名です。</returns>
     public static string GetColumnName(
         int columnIndex)
     {
@@ -211,6 +260,12 @@ internal static class ExcelCellReader
         return columnName;
     }
 
+    /// <summary>
+    /// ワークブックの名前付き範囲からシート名と先頭セル参照を取得します。
+    /// </summary>
+    /// <param name="workbookPart">対象ワークブックパートです。</param>
+    /// <param name="definedName">解決する名前付き範囲名です。</param>
+    /// <returns>参照先シート名と先頭セル参照です。</returns>
     public static DefinedNameReference
         ResolveDefinedName(
             WorkbookPart workbookPart,
@@ -278,6 +333,11 @@ internal static class ExcelCellReader
     }
 }
 
+/// <summary>
+/// 名前付き範囲から解決したシート名とセル参照を表します。
+/// </summary>
+/// <param name="SheetName">参照先シート名です。</param>
+/// <param name="CellReference">A1形式のセル参照です。</param>
 internal sealed record DefinedNameReference(
     string SheetName,
     string CellReference

@@ -5,9 +5,14 @@
 /// </summary>
 public sealed class ConfigBackupService
 {
-    private const int DefaultMaximumBackupCount =
-        30;
+    /// <summary>
+    /// 設定バックアップの既定保持件数です。
+    /// </summary>
+    private const int DefaultMaximumBackupCount = 30;
 
+    /// <summary>
+    /// 保持する設定バックアップの最大件数です。
+    /// </summary>
     private readonly int _maximumBackupCount;
 
     /// <summary>
@@ -16,6 +21,9 @@ public sealed class ConfigBackupService
     /// <param name="maximumBackupCount">
     /// 保持するバックアップの最大件数です。
     /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// 最大保持件数が1未満の場合に発生します。
+    /// </exception>
     public ConfigBackupService(
         int maximumBackupCount =
             DefaultMaximumBackupCount)
@@ -44,6 +52,9 @@ public sealed class ConfigBackupService
     /// 作成したバックアップファイルの絶対パスです。
     /// 設定ファイルが存在しない場合はnullです。
     /// </returns>
+    /// <exception cref="ArgumentException">
+    /// 設定ファイルまたはバックアップ先のパスが空の場合に発生します。
+    /// </exception>
     public string? CreateBackup(
         string configFilePath,
         string backupDirectory)

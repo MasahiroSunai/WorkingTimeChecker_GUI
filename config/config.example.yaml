@@ -7,7 +7,6 @@ system:
   toAddress: "your.name@example.com"  # 通知メール送信先
   target_month: auto                  # YYYY-MM 形式で指定。またはautoで自動判定。
   dry_run: true                       # trueの場合、実際の処理は行わず、ログ出力のみ行う。
-  send_mail: false                    # falseの場合、メールを送信しない
 
 # ======================
 # Confluence

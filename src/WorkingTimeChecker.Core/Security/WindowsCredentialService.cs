@@ -11,10 +11,15 @@ namespace WorkingTimeChecker.Core.Security;
 /// </summary>
 public sealed class WindowsCredentialService
 {
+    /// <summary>
+    /// Windows資格情報が存在しないことを示すWin32エラーコードです。
+    /// </summary>
     private const int ErrorNotFound = 1168;
 
-    private const int MaximumCredentialBlobSize =
-        5 * 512;
+    /// <summary>
+    /// Generic資格情報へ保存可能なシークレットの最大バイト数です。
+    /// </summary>
+    private const int MaximumCredentialBlobSize = 5 * 512;
 
     /// <summary>
     /// 資格情報を保存します。
@@ -29,6 +34,13 @@ public sealed class WindowsCredentialService
     /// <param name="secret">
     /// パスワードまたはトークンです。
     /// </param>
+    /// <exception cref="ArgumentException">
+    /// 識別名、ユーザー名、シークレットが不正、
+    /// またはシークレットが最大サイズを超える場合に発生します。
+    /// </exception>
+    /// <exception cref="Win32Exception">
+    /// Windows Credential APIで保存に失敗した場合に発生します。
+    /// </exception>
     public void Save(
         string targetName,
         string userName,
@@ -129,6 +141,12 @@ public sealed class WindowsCredentialService
     /// 登録済みの場合は資格情報、
     /// 未登録の場合はnullです。
     /// </returns>
+    /// <exception cref="ArgumentException">
+    /// 資格情報の識別名が空、またはWorkingTimeChecker用ではない場合に発生します。
+    /// </exception>
+    /// <exception cref="Win32Exception">
+    /// Windows Credential APIの呼出しに失敗した場合に発生します。
+    /// </exception>
     public StoredCredential? Get(
         string targetName)
     {
@@ -187,20 +205,33 @@ public sealed class WindowsCredentialService
     /// <summary>
     /// 指定した資格情報が登録済みか確認します。
     /// </summary>
-    public bool Exists(
-        string targetName)
+    /// <param name="targetName">存在確認する資格情報の識別名です。</param>
+    /// <returns>登録済みの場合はtrueです。</returns>
+    /// <exception cref="ArgumentException">
+    /// 資格情報の識別名が空、またはWorkingTimeChecker用ではない場合に発生します。
+    /// </exception>
+    /// <exception cref="Win32Exception">
+    /// Windows Credential APIの呼出しに失敗した場合に発生します。
+    /// </exception>
+    public bool Exists(string targetName)
     {
-        return Get(
-            targetName) is not null;
+        return Get(targetName) is not null;
     }
 
     /// <summary>
     /// 指定した資格情報を削除します。
     /// </summary>
+    /// <param name="targetName">削除する資格情報の識別名です。</param>
     /// <returns>
     /// 削除した場合はtrue、
     /// 未登録だった場合はfalseです。
     /// </returns>
+    /// <exception cref="ArgumentException">
+    /// 資格情報の識別名が空、またはWorkingTimeChecker用ではない場合に発生します。
+    /// </exception>
+    /// <exception cref="Win32Exception">
+    /// Windows Credential APIの呼出しに失敗した場合に発生します。
+    /// </exception>
     public bool Remove(
         string targetName)
     {
@@ -320,11 +351,18 @@ public sealed class WindowsCredentialService
         }
     }
 
+
+    /// <summary>
+    /// Windows Credential APIで使用する資格情報の種類です。
+    /// </summary>
     private enum CredentialType : uint
     {
         Generic = 1,
     }
 
+    /// <summary>
+    /// Windows資格情報を保持する範囲を表します。
+    /// </summary>
     private enum CredentialPersistence : uint
     {
         Session = 1,
@@ -332,9 +370,10 @@ public sealed class WindowsCredentialService
         Enterprise = 3,
     }
 
-    [StructLayout(
-        LayoutKind.Sequential,
-        CharSet = CharSet.Unicode)]
+    /// <summary>
+    /// Windows Credential APIへ受け渡すCREDENTIAL構造体です。
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct NativeCredential
     {
         public uint Flags;

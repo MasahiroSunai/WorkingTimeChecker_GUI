@@ -1,13 +1,25 @@
 ﻿namespace WorkingTimeChecker.Core.Configuration;
 
 /// <summary>
-/// YAML形式のアプリ設定を読み書きします。
+/// WorkingTimeCheckerの既定形式に従い、config.yamlの
+/// スカラー値の読み取りとファイル全体の保存を行います。
 /// </summary>
+/// <remarks>
+/// 配列、複雑なYAML構文、アンカーなどを扱う汎用YAMLパーサーではありません。
+/// </remarks>
 public sealed class ConfigFileService
 {
     /// <summary>
     /// 設定ファイルの全行を読み込みます。
     /// </summary>
+    /// <param name="configFilePath">読み込む設定ファイルのパスです。</param>
+    /// <returns>設定ファイルの全行です。</returns>
+    /// <exception cref="ArgumentException">
+    /// 設定ファイルのパスが空の場合に発生します。
+    /// </exception>
+    /// <exception cref="FileNotFoundException">
+    /// 設定ファイルが存在しない場合に発生します。
+    /// </exception>
     public IReadOnlyList<string> ReadAllLines(
         string configFilePath)
     {
@@ -22,6 +34,16 @@ public sealed class ConfigFileService
     /// <summary>
     /// 2階層のYAML値を取得します (例: system -> target_month)。
     /// </summary>
+    /// <param name="configFilePath">読み込む設定ファイルのパスです。</param>
+    /// <param name="sectionName">親セクション名です。</param>
+    /// <param name="keyName">取得するキー名です。</param>
+    /// <returns>値が存在する場合は文字列、それ以外はnullです。</returns>
+    /// <exception cref="ArgumentException">
+    /// 設定ファイルのパスが空の場合に発生します。
+    /// </exception>
+    /// <exception cref="FileNotFoundException">
+    /// 設定ファイルが存在しない場合に発生します。
+    /// </exception>
     public string? ReadScalar(
         string configFilePath,
         string sectionName,
@@ -34,6 +56,17 @@ public sealed class ConfigFileService
     /// <summary>
     /// 3階層のYAML値を取得します (例: confluence -> dndev -> url)。
     /// </summary>
+    /// <param name="configFilePath">読み込む設定ファイルのパスです。</param>
+    /// <param name="sectionName">親セクション名です。</param>
+    /// <param name="subSectionName">子セクション名です。</param>
+    /// <param name="keyName">取得するキー名です。</param>
+    /// <returns>値が存在する場合は文字列、それ以外はnullです。</returns>
+    /// <exception cref="ArgumentException">
+    /// 設定ファイルのパスが空の場合に発生します。
+    /// </exception>
+    /// <exception cref="FileNotFoundException">
+    /// 設定ファイルが存在しない場合に発生します。
+    /// </exception>
     public string? ReadScalar(
         string configFilePath,
         string sectionName,
@@ -45,8 +78,20 @@ public sealed class ConfigFileService
     }
 
     /// <summary>
-    /// 設定内容を一時ファイル経由で保存します。
+    /// 設定内容をUTF-8の一時ファイルへ書き込み、
+    /// 正式なconfig.yamlへ置換します。
     /// </summary>
+    /// <param name="configFilePath">保存先の設定ファイルパスです。</param>
+    /// <param name="content">保存する設定ファイルの全文です。</param>
+    /// <exception cref="ArgumentException">
+    /// 設定ファイルのパスが空の場合に発生します。
+    /// </exception>
+    /// <exception cref="ArgumentNullException">
+    /// 保存内容がnullの場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// 保存先フォルダーを取得できない場合に発生します。
+    /// </exception>
     public void WriteAllText(
         string configFilePath,
         string content)

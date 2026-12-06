@@ -4,11 +4,34 @@ using DocumentFormat.OpenXml.Packaging;
 
 namespace WorkingTimeChecker.Core.Workload;
 
+/// <summary>
+/// 工数集計ブックの設定シートから、対象年月とメンバー情報を読み取ります。
+/// </summary>
 public sealed class AggregationSettingsReader
 {
-    private const string SettingsSheetName =
-        "工数集計表_設定シート";
+    /// <summary>
+    /// 対象年月とメンバー一覧を保持する設定シート名です。
+    /// </summary>
+    private const string SettingsSheetName = "工数集計表_設定シート";
 
+    /// <summary>
+    /// 工数集計ブックから対象年月、月度シート名、
+    /// メンバーの社員番号・氏名・個人工数表パスを読み取ります。
+    /// </summary>
+    /// <param name="workbookPath">読み込む工数集計ブックのパスです。</param>
+    /// <returns>対象年月とメンバー情報を含む集計設定です。</returns>
+    /// <exception cref="ArgumentException">
+    /// workbookPathが空の場合に発生します。
+    /// </exception>
+    /// <exception cref="FileNotFoundException">
+    /// 工数集計ブックが存在しない場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidDataException">
+    /// 対象年月、セル参照、または設定シートの値が不正な場合に発生します。
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// WorkbookPartまたは設定シートが存在しない場合に発生します。
+    /// </exception>
     public AggregationSettings Read(
         string workbookPath)
     {
@@ -437,6 +460,13 @@ public sealed class AggregationSettingsReader
     }
 }
 
+/// <summary>
+/// 工数集計の対象年月、月度シート名、対象メンバーを表します。
+/// </summary>
+/// <param name="Year">対象年です。</param>
+/// <param name="Month">対象月です。</param>
+/// <param name="MonthlySheetName">個人工数表の月度シート名です。</param>
+/// <param name="Members">集計対象メンバーです。</param>
 public sealed record AggregationSettings(
     int Year,
     int Month,
@@ -444,6 +474,17 @@ public sealed record AggregationSettings(
     IReadOnlyList<AggregationMember> Members
 );
 
+/// <summary>
+/// 設定シートに登録された1人分のメンバー情報を表します。
+/// </summary>
+/// <param name="RowNumber">設定シート上の行番号です。</param>
+/// <param name="Name">設定シートの名前欄の値です。</param>
+/// <param name="EmployeeNumber">社員番号です。</param>
+/// <param name="FullName">社員氏名です。</param>
+/// <param name="WorkbookPath">個人工数表のパスです。</param>
+/// <param name="NameCellStyleIndex">
+/// 名前セルに設定されているOpen XMLのスタイル番号です。
+/// </param>
 public sealed record AggregationMember(
     int RowNumber,
     string Name,
