@@ -12,22 +12,20 @@ public static class ApplicationDataInitializer
     /// </summary>
     public static void CreateDirectories()
     {
-        var directories =
-            new[]
-            {
-                ApplicationPaths.ApplicationDataDirectory,
-                ApplicationPaths.ConfigDirectory,
-                ApplicationPaths.ConfigBackupDirectory,
-                ApplicationPaths.LogDirectory,
-                ApplicationPaths.RuntimeDirectory,
-                ApplicationPaths.StateDirectory,
-                ApplicationPaths.TemporaryDirectory,
-            };
+        var directories = new[]
+        {
+            ApplicationPaths.ApplicationDataDirectory,
+            ApplicationPaths.ConfigDirectory,
+            ApplicationPaths.ConfigBackupDirectory,
+            ApplicationPaths.LogDirectory,
+            ApplicationPaths.RuntimeDirectory,
+            ApplicationPaths.StateDirectory,
+            ApplicationPaths.TemporaryDirectory,
+        };
 
         foreach (var directory in directories)
         {
-            Directory.CreateDirectory(
-                directory);
+            Directory.CreateDirectory(directory);
         }
     }
 
@@ -54,13 +52,10 @@ public static class ApplicationDataInitializer
     /// <exception cref="IOException">
     /// 初期設定ファイルを正常にコピーできない場合に発生します。
     /// </exception>
-    public static bool Initialize(
-        string defaultConfigFilePath)
+    public static bool Initialize(string defaultConfigFilePath)
     {
         CreateDirectories();
-
-        return CopyDefaultConfigIfMissing(
-            defaultConfigFilePath);
+        return CopyDefaultConfigIfMissing(defaultConfigFilePath);
     }
 
     /// <summary>
@@ -86,67 +81,40 @@ public static class ApplicationDataInitializer
     /// <exception cref="IOException">
     /// 初期設定ファイルを正常にコピーできない場合に発生します。
     /// </exception>
-    public static bool CopyDefaultConfigIfMissing(
-        string sourceFilePath)
+    public static bool CopyDefaultConfigIfMissing(string sourceFilePath)
     {
-        if (File.Exists(
-                ApplicationPaths.ConfigFilePath))
+        if (File.Exists(ApplicationPaths.ConfigFilePath))
         {
             return false;
         }
 
-        if (string.IsNullOrWhiteSpace(
-                sourceFilePath))
+        if (string.IsNullOrWhiteSpace(sourceFilePath))
         {
-            throw new ArgumentException(
-                "初期設定ファイルが指定されていません。",
-                nameof(sourceFilePath));
+            throw new ArgumentException("初期設定ファイルが指定されていません。", nameof(sourceFilePath));
         }
 
-        var normalizedSourceFilePath =
-            Path.GetFullPath(
-                sourceFilePath);
-
-        if (!File.Exists(
-                normalizedSourceFilePath))
+        var normalizedSourceFilePath = Path.GetFullPath(sourceFilePath);
+        if (!File.Exists(normalizedSourceFilePath))
         {
-            throw new FileNotFoundException(
-                "初期設定ファイルが見つかりません。",
-                normalizedSourceFilePath);
+            throw new FileNotFoundException("初期設定ファイルが見つかりません。", normalizedSourceFilePath);
         }
 
-        Directory.CreateDirectory(
-            ApplicationPaths.ConfigDirectory);
-
-        var temporaryFilePath =
-            ApplicationPaths.ConfigFilePath +
-            ".tmp";
+        Directory.CreateDirectory(ApplicationPaths.ConfigDirectory);
+        var temporaryFilePath = ApplicationPaths.ConfigFilePath + ".tmp";
 
         try
         {
-            File.Copy(
-                normalizedSourceFilePath,
-                temporaryFilePath,
-                overwrite: true);
-
-            ValidateCopiedFile(
-                normalizedSourceFilePath,
-                temporaryFilePath);
-
-            File.Move(
-                temporaryFilePath,
-                ApplicationPaths.ConfigFilePath,
-                overwrite: false);
+            File.Copy(normalizedSourceFilePath, temporaryFilePath, overwrite: true);
+            ValidateCopiedFile(normalizedSourceFilePath, temporaryFilePath);
+            File.Move(temporaryFilePath, ApplicationPaths.ConfigFilePath, overwrite: false);
 
             return true;
         }
         finally
         {
-            if (File.Exists(
-                    temporaryFilePath))
+            if (File.Exists(temporaryFilePath))
             {
-                File.Delete(
-                    temporaryFilePath);
+                File.Delete(temporaryFilePath);
             }
         }
     }
@@ -160,17 +128,10 @@ public static class ApplicationDataInitializer
     /// <param name="copiedFilePath">
     /// コピー後の一時ファイルです。
     /// </param>
-    private static void ValidateCopiedFile(
-        string sourceFilePath,
-        string copiedFilePath)
+    private static void ValidateCopiedFile(string sourceFilePath, string copiedFilePath)
     {
-        var sourceFileInfo =
-            new FileInfo(
-                sourceFilePath);
-
-        var copiedFileInfo =
-            new FileInfo(
-                copiedFilePath);
+        var sourceFileInfo = new FileInfo(sourceFilePath);
+        var copiedFileInfo = new FileInfo(copiedFilePath);
 
         if (sourceFileInfo.Length == 0)
         {
@@ -180,8 +141,7 @@ public static class ApplicationDataInitializer
                 $"設定ファイル: {sourceFilePath}");
         }
 
-        if (sourceFileInfo.Length !=
-            copiedFileInfo.Length)
+        if (sourceFileInfo.Length != copiedFileInfo.Length)
         {
             throw new IOException(
                 "設定ファイルを正常にコピーできませんでした。" +

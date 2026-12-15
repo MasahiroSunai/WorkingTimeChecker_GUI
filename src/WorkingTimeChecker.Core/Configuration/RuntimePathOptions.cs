@@ -25,29 +25,21 @@ public static class RuntimePathOptions
     /// 従来の設定フォルダーです。
     /// </summary>
     public static string ConfigDirectory =>
-        Path.Combine(
-            ApplicationDirectory,
-            "config");
+        Path.Combine(ApplicationDirectory, "config");
 
     /// <summary>
     /// 実行時に使用するconfig.yamlです。
     /// --configが指定された場合は指定値を使用します。
     /// </summary>
     public static string ConfigPath =>
-        _configPathOverride
-        ?? Path.Combine(
-            ConfigDirectory,
-            "config.yaml");
+        _configPathOverride ?? Path.Combine(ConfigDirectory, "config.yaml");
 
     /// <summary>
     /// 実行時に使用するログフォルダーです。
     /// --log-directoryが指定された場合は指定値を使用します。
     /// </summary>
     public static string LogDirectory =>
-        _logDirectoryOverride
-        ?? Path.Combine(
-            ApplicationDirectory,
-            "logs");
+        _logDirectoryOverride ?? Path.Combine(ApplicationDirectory, "logs");
 
     /// <summary>
     /// CLI実行時に使用する設定ファイルとログフォルダーを上書きします。
@@ -58,9 +50,7 @@ public static class RuntimePathOptions
     /// <param name="logDirectory">
     /// ログフォルダーの上書きパスです。
     /// </param>
-    public static void Configure(
-        string? configPath,
-        string? logDirectory)
+    public static void Configure(string? configPath, string? logDirectory)
     {
         _configPathOverride = configPath;
         _logDirectoryOverride = logDirectory;
@@ -68,26 +58,16 @@ public static class RuntimePathOptions
 
     private static string FindApplicationDirectory()
     {
-        var executableDirectory =
-            new DirectoryInfo(
-                AppContext.BaseDirectory);
-
-        var foundDirectory =
-            FindConfigDirectory(
-                executableDirectory);
+        var executableDirectory = new DirectoryInfo(AppContext.BaseDirectory);
+        var foundDirectory = FindConfigDirectory(executableDirectory);
 
         if (foundDirectory is not null)
         {
             return foundDirectory;
         }
 
-        var currentDirectory =
-            new DirectoryInfo(
-                Directory.GetCurrentDirectory());
-
-        foundDirectory =
-            FindConfigDirectory(
-                currentDirectory);
+        var currentDirectory = new DirectoryInfo(Directory.GetCurrentDirectory());
+        foundDirectory = FindConfigDirectory(currentDirectory);
 
         if (foundDirectory is not null)
         {
@@ -103,27 +83,19 @@ public static class RuntimePathOptions
             "config\\config.yamlを配置してください。");
     }
 
-    private static string? FindConfigDirectory(
-        DirectoryInfo? startDirectory)
+    private static string? FindConfigDirectory(DirectoryInfo? startDirectory)
     {
-        var directory =
-            startDirectory;
+        var directory = startDirectory;
 
         while (directory is not null)
         {
-            var configPath =
-                Path.Combine(
-                    directory.FullName,
-                    "config",
-                    "config.yaml");
-
+            var configPath = Path.Combine(directory.FullName, "config", "config.yaml");
             if (File.Exists(configPath))
             {
                 return directory.FullName;
             }
 
-            directory =
-                directory.Parent;
+            directory = directory.Parent;
         }
 
         return null;

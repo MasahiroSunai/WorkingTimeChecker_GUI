@@ -72,12 +72,7 @@ public sealed class ConfluenceApiClient : IDisposable
     /// <exception cref="InvalidOperationException">
     /// 指定されたクライアント証明書を取得できない場合に発生します。
     /// </exception>
-    public ConfluenceApiClient(
-        string baseUrl,
-        string username,
-        string password,
-        string? certificateSubjectName = null,
-        Action<string>? writeLog = null)
+    public ConfluenceApiClient(string baseUrl, string username, string password, string? certificateSubjectName = null, Action<string>? writeLog = null)
     {
         if (string.IsNullOrWhiteSpace(baseUrl))
         {
@@ -92,22 +87,14 @@ public sealed class ConfluenceApiClient : IDisposable
             // Windows証明書ストア (CurrentUser\My) からサブジェクト名完全一致/部分一致で
             // 有効期限が最も新しい秘密鍵付き証明書を自動バインドします。
             _certificate = ClientCertificateLoader.LoadRequired(certificateSubjectName);
+            handler.ClientCertificateOptions = ClientCertificateOption.Manual;
+            handler.ClientCertificates.Add(_certificate);
 
-            handler.ClientCertificateOptions =
-                ClientCertificateOption.Manual;
-
-            handler.ClientCertificates.Add(
-                _certificate);
-
-            writeLog?.Invoke(
-                "[OK] 証明書ストアの" +
-                "クライアント証明書を使用します: " +
-                _certificate.Subject);
+            writeLog?.Invoke($"[OK] 証明書ストアのクライアント証明書を使用します: {_certificate.Subject}");
         }
         else
         {
-            writeLog?.Invoke(
-                "[INFO] クライアント証明書なしで接続します");
+            writeLog?.Invoke("[INFO] クライアント証明書なしで接続します");
         }
 
         _httpClient = new HttpClient(handler)
@@ -117,8 +104,7 @@ public sealed class ConfluenceApiClient : IDisposable
         };
 
         var authBytes = Encoding.UTF8.GetBytes($"{username}:{password}");
-        _httpClient.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Basic", Convert.ToBase64String(authBytes));
+        _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(authBytes));
         _httpClient.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
     }
 
@@ -140,11 +126,7 @@ public sealed class ConfluenceApiClient : IDisposable
     /// <exception cref="OperationCanceledException">
     /// 処理がキャンセルされた場合に発生します。
     /// </exception>
-    public async Task DownloadAttachmentsFromPageAsync(
-        string pageId,
-        string destinationDirectory,
-        Action<string> writeLog,
-        CancellationToken cancellationToken)
+    public async Task DownloadAttachmentsFromPageAsync(string pageId, string destinationDirectory, Action<string> writeLog, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(destinationDirectory);
         var endpoint = $"rest/api/content/{pageId}/child/attachment?start=0&limit=1000";
@@ -209,9 +191,7 @@ public sealed class ConfluenceApiClient : IDisposable
     /// <exception cref="OperationCanceledException">
     /// 処理がキャンセルされた場合に発生します。
     /// </exception>
-    public async Task<(string Title, string StorageBody, int Version)> GetPageAsync(
-        string pageId,
-        CancellationToken cancellationToken)
+    public async Task<(string Title, string StorageBody, int Version)> GetPageAsync(string pageId, CancellationToken cancellationToken)
     {
         var endpoint = $"rest/api/content/{pageId}?expand=body.storage,version";
         using var response = await _httpClient.GetAsync(endpoint, cancellationToken);
@@ -249,13 +229,7 @@ public sealed class ConfluenceApiClient : IDisposable
     /// <exception cref="OperationCanceledException">
     /// 処理がキャンセルされた場合に発生します。
     /// </exception>
-    public async Task UpdatePageAsync(
-        string pageId,
-        string title,
-        string storageBody,
-        int currentVersion,
-        string versionComment,
-        CancellationToken cancellationToken)
+    public async Task UpdatePageAsync(string pageId, string title, string storageBody, int currentVersion, string versionComment, CancellationToken cancellationToken)
     {
         var endpoint = $"rest/api/content/{pageId}";
         var request = new
@@ -313,79 +287,39 @@ public sealed class ConfluenceApiClient : IDisposable
     /// <exception cref="OperationCanceledException">
     /// 処理がキャンセルされた場合に発生します。
     /// </exception>
-    public async Task AttachFileAsync(
-        string pageId,
-        string filePath,
-        Action<string>? writeLog,
-        CancellationToken cancellationToken)
+    public async Task AttachFileAsync(string pageId, string filePath, Action<string>? writeLog, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(
-            pageId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(pageId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 
-        ArgumentException.ThrowIfNullOrWhiteSpace(
-            filePath);
-
-        if (!File.Exists(
-                filePath))
+        if (!File.Exists(filePath))
         {
-            throw new FileNotFoundException(
-                "添付対象ファイルが見つかりません。",
-                filePath);
+            throw new FileNotFoundException("添付対象ファイルが見つかりません。", filePath);
         }
 
-        var fileName =
-            Path.GetFileName(
-                filePath);
-
-        var attachmentId =
-            await FindAttachmentIdAsync(
-                pageId,
-                fileName,
-                cancellationToken);
+        var fileName = Path.GetFileName(filePath);
+        var attachmentId = await FindAttachmentIdAsync(pageId, fileName, cancellationToken);
 
         var endpoint =
-            string.IsNullOrWhiteSpace(
-                attachmentId)
+            string.IsNullOrWhiteSpace(attachmentId)
                 ? $"rest/api/content/{pageId}/child/attachment"
-                : $"rest/api/content/{pageId}/child/attachment/" +
-                  $"{attachmentId}/data";
+                : $"rest/api/content/{pageId}/child/attachment/{attachmentId}/data";
 
         writeLog?.Invoke(
             attachmentId is null
                 ? $"[INFO] 新規添付として登録します: {fileName}"
                 : $"[INFO] 既存添付の新バージョンとして更新します: {fileName}");
 
-        await UploadAttachmentAsync(
-            endpoint,
-            filePath,
-            fileName,
-            attachmentId is not null,
-            cancellationToken);
+        await UploadAttachmentAsync(endpoint, filePath, fileName, attachmentId is not null, cancellationToken);
     }
 
-    private async Task<string?> FindAttachmentIdAsync(
-        string pageId,
-        string fileName,
-        CancellationToken cancellationToken)
+    private async Task<string?> FindAttachmentIdAsync(string pageId, string fileName, CancellationToken cancellationToken)
     {
-        var encodedFileName =
-            Uri.EscapeDataString(
-                fileName);
+        var encodedFileName = Uri.EscapeDataString(fileName);
+        var endpoint = $"rest/api/content/{pageId}/child/attachment?filename={encodedFileName}&limit=1";
 
-        var endpoint =
-            $"rest/api/content/{pageId}/child/attachment" +
-            $"?filename={encodedFileName}" +
-            "&limit=1";
-
-        using var response =
-            await _httpClient.GetAsync(
-                endpoint,
-                cancellationToken);
-
-        var responseBody =
-            await response.Content
-                .ReadAsStringAsync(
-                    cancellationToken);
+        using var response = await _httpClient.GetAsync(endpoint, cancellationToken);
+        var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
 
         if (!response.IsSuccessStatusCode)
         {
@@ -398,34 +332,23 @@ public sealed class ConfluenceApiClient : IDisposable
                 responseBody);
         }
 
-        using var document =
-            JsonDocument.Parse(
-                responseBody);
+        using var document = JsonDocument.Parse(responseBody);
 
-        if (!document.RootElement.TryGetProperty(
-                "results",
-                out var results) ||
-            results.ValueKind !=
-                JsonValueKind.Array)
+        if (!document.RootElement.TryGetProperty("results", out var results) ||
+            results.ValueKind != JsonValueKind.Array)
         {
             return null;
         }
 
-        foreach (var result in
-                 results.EnumerateArray())
+        foreach (var result in results.EnumerateArray())
         {
-            if (!result.TryGetProperty(
-                    "id",
-                    out var idElement))
+            if (!result.TryGetProperty("id", out var idElement))
             {
                 continue;
             }
 
-            var id =
-                idElement.GetString();
-
-            if (!string.IsNullOrWhiteSpace(
-                    id))
+            var id = idElement.GetString();
+            if (!string.IsNullOrWhiteSpace(id))
             {
                 return id;
             }
@@ -434,67 +357,26 @@ public sealed class ConfluenceApiClient : IDisposable
         return null;
     }
 
-    private async Task UploadAttachmentAsync(
-        string endpoint,
-        string filePath,
-        string fileName,
-        bool isUpdate,
-        CancellationToken cancellationToken)
+    private async Task UploadAttachmentAsync(string endpoint, string filePath, string fileName, bool isUpdate, CancellationToken cancellationToken)
     {
-        using var form =
-            new MultipartFormDataContent();
+        using var form = new MultipartFormDataContent();
+        await using var fileStream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var fileContent = new StreamContent(fileStream);
 
-        await using var fileStream =
-            new FileStream(
-                filePath,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.ReadWrite |
-                FileShare.Delete);
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        form.Add(fileContent, "file", fileName);
 
-        using var fileContent =
-            new StreamContent(
-                fileStream);
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
 
-        fileContent.Headers.ContentType =
-            new MediaTypeHeaderValue(
-                "application/octet-stream");
+        request.Headers.TryAddWithoutValidation("X-Atlassian-Token", "nocheck");
+        request.Content = form;
 
-        form.Add(
-            fileContent,
-            "file",
-            fileName);
-
-        using var request =
-            new HttpRequestMessage(
-                HttpMethod.Post,
-                endpoint);
-
-        request.Headers.TryAddWithoutValidation(
-            "X-Atlassian-Token",
-            "nocheck");
-
-        request.Content =
-            form;
-
-        using var response =
-            await _httpClient.SendAsync(
-                request,
-                HttpCompletionOption
-                    .ResponseHeadersRead,
-                cancellationToken);
-
-        var responseBody =
-            await response.Content
-                .ReadAsStringAsync(
-                    cancellationToken);
+        using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
 
         if (!response.IsSuccessStatusCode)
         {
-            var operation =
-                isUpdate
-                    ? "既存添付ファイルの更新"
-                    : "新規添付ファイルの登録";
+            var operation = isUpdate ? "既存添付ファイルの更新" : "新規添付ファイルの登録";
 
             throw new HttpRequestException(
                 $"Confluenceの{operation}に失敗しました。" +

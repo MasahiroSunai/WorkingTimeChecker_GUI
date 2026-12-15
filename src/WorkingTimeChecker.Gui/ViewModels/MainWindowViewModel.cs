@@ -153,9 +153,7 @@ public partial class MainWindowViewModel : ObservableObject
             AppendLog(message);
         }
 
-        AppendLog(configCopied
-            ? "[OK] 初期設定をLocalAppDataへコピーしました。"
-            : "[OK] LocalAppDataの既存設定を使用します。");
+        AppendLog(configCopied ? "[OK] 初期設定をLocalAppDataへコピーしました。" : "[OK] LocalAppDataの既存設定を使用します。");
 
         var runtimeStatusText = runtimeInstallResult.Status switch
         {
@@ -235,17 +233,13 @@ public partial class MainWindowViewModel : ObservableObject
         var selectedSteps = GetSelectedSteps();
         if (selectedSteps.Count == 0)
         {
-            _dialogService.ShowInformation(
-                "実行する処理を1つ以上選択してください。",
-                "ステップ未選択");
+            _dialogService.ShowInformation("実行する処理を1つ以上選択してください。", "ステップ未選択");
             return;
         }
 
-        var confirmed = _dialogService.ShowWarningConfirmation(
-            BuildExecutionConfirmation(selectedSteps),
-            "選択処理の実行確認");
-
-        if (!confirmed) return;
+        var confirmed = _dialogService.ShowWarningConfirmation(BuildExecutionConfirmation(selectedSteps), "選択処理の実行確認");
+        if (!confirmed)
+            return;
 
         SetRunningState(true);
         _cancellationTokenSource = new CancellationTokenSource();
@@ -264,9 +258,7 @@ public partial class MainWindowViewModel : ObservableObject
 
             CurrentStep = "正常終了";
             AppendLog("===== [OK] 選択した処理が完了しました =====");
-            _dialogService.ShowInformation(
-                "選択した処理が正常に完了しました。",
-                "実行完了");
+            _dialogService.ShowInformation("選択した処理が正常に完了しました。", "実行完了");
         }
         catch (OperationCanceledException)
         {
@@ -290,11 +282,9 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanRun))]
     private async Task RunAllAsync()
     {
-        var confirmed = _dialogService.ShowWarningConfirmation(
-            BuildExecutionConfirmation(StepOrder),
-            "全処理の実行確認");
-
-        if (!confirmed) return;
+        var confirmed = _dialogService.ShowWarningConfirmation(BuildExecutionConfirmation(StepOrder), "全処理の実行確認");
+        if (!confirmed)
+            return;
 
         await RunCliAsync(["--all"], "すべての処理");
     }
@@ -304,11 +294,9 @@ public partial class MainWindowViewModel : ObservableObject
     {
         if (_cancellationTokenSource is null) return;
 
-        var confirmed = _dialogService.ShowWarningConfirmation(
-            "実行中の処理をキャンセルしますか？",
-            "キャンセル確認");
-
-        if (!confirmed) return;
+        var confirmed = _dialogService.ShowWarningConfirmation("実行中の処理をキャンセルしますか？", "キャンセル確認");
+        if (!confirmed)
+            return;
 
         AppendLog("[WARN] キャンセルを要求しました。");
         _cancellationTokenSource.Cancel();

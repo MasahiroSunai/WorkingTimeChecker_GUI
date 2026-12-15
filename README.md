@@ -126,6 +126,7 @@ powershell.exe `
     -ExecutionPolicy Bypass `
     -File ".\build-runtime.ps1" `
     -RuntimeVersion "1.0.14"
+```
 
 Runtime作成後、GUIプロジェクトのPayloadへ次が配置されます。
 

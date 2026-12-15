@@ -47,12 +47,7 @@ public partial class MainWindow : Window
     {
         if (_viewModel.IsRunning)
         {
-            MessageBox.Show(
-                this,
-                "処理の実行中は設定を変更できません。",
-                "実行中",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            MessageBox.Show(this, "処理の実行中は設定を変更できません。", "実行中", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -70,12 +65,7 @@ public partial class MainWindow : Window
     {
         if (_viewModel.IsRunning)
         {
-            MessageBox.Show(
-                this,
-                "処理の実行中は認証情報を変更できません。",
-                "実行中",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            MessageBox.Show(this, "処理の実行中は認証情報を変更できません。", "実行中", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -88,13 +78,7 @@ public partial class MainWindow : Window
     {
         if (!_viewModel.IsRunning) return;
 
-        var result = MessageBox.Show(
-            this,
-            "処理を実行中です。" + Environment.NewLine + "処理を中止して画面を閉じますか？",
-            "終了確認",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
-
+        var result = MessageBox.Show(this, "処理を実行中です。\n処理を中止して画面を閉じますか？", "終了確認", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (result != MessageBoxResult.Yes)
         {
             e.Cancel = true;

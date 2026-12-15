@@ -19,12 +19,7 @@ public sealed class WorkloadAggregationRunner
     /// 既定の設定リーダー、個人工数表リーダー、
     /// 集計ブックライターを使用して初期化します。
     /// </summary>
-    public WorkloadAggregationRunner()
-        : this(
-            new AggregationSettingsReader(),
-            new MemberWorkbookReader(),
-            new AggregationWorkbookWriter()
-        )
+    public WorkloadAggregationRunner() : this(new AggregationSettingsReader(), new MemberWorkbookReader(), new AggregationWorkbookWriter())
     {
     }
 
@@ -34,19 +29,11 @@ public sealed class WorkloadAggregationRunner
     /// <param name="settingsReader">集計設定のリーダーです。</param>
     /// <param name="memberReader">個人工数表のリーダーです。</param>
     /// <param name="workbookWriter">集計ブックのライターです。</param>
-    internal WorkloadAggregationRunner(
-        AggregationSettingsReader settingsReader,
-        MemberWorkbookReader memberReader,
-        AggregationWorkbookWriter workbookWriter)
+    internal WorkloadAggregationRunner(AggregationSettingsReader settingsReader, MemberWorkbookReader memberReader, AggregationWorkbookWriter workbookWriter)
     {
-        _settingsReader =
-            settingsReader;
-
-        _memberReader =
-            memberReader;
-
-        _workbookWriter =
-            workbookWriter;
+        _settingsReader = settingsReader;
+        _memberReader = memberReader;
+        _workbookWriter = workbookWriter;
     }
 
     /// <summary>
@@ -65,43 +52,19 @@ public sealed class WorkloadAggregationRunner
     /// <exception cref="WorkloadAggregationException">
     /// 1件以上の個人工数表の読込みに失敗した場合に発生します。
     /// </exception>
-    public WorkloadAggregationResult Run(
-        string sourceWorkbookPath,
-        string destinationWorkbookPath,
-        Action<string>? writeLog = null)
+    public WorkloadAggregationResult Run(string sourceWorkbookPath, string destinationWorkbookPath, Action<string>? writeLog = null)
     {
-        writeLog ??=
-            _ => { };
+        writeLog ??= _ => { };
+        writeLog("C#工数集計処理を開始します。");
 
-        writeLog(
-            "C#工数集計処理を開始します。"
-        );
+        var settings = _settingsReader.Read(sourceWorkbookPath);
 
-        var settings =
-            _settingsReader.Read(
-                sourceWorkbookPath
-            );
+        writeLog($"対象年月: {settings.Year}/{settings.Month:00}");
+        writeLog($"設定メンバー数: {settings.Members.Count}");
 
-        writeLog(
-            $"対象年月: " +
-            $"{settings.Year}/" +
-            $"{settings.Month:00}"
-        );
-
-        writeLog(
-            $"設定メンバー数: " +
-            $"{settings.Members.Count}"
-        );
-
-        var workRows =
-            new List<AggregatedWorkRow>();
-
-        var overtimeRows =
-            new List<AggregatedOvertimeRow>();
-
-        var errors =
-            new List<WorkloadAggregationError>();
-
+        var workRows = new List<AggregatedWorkRow>();
+        var overtimeRows = new List<AggregatedOvertimeRow>();
+        var errors = new List<WorkloadAggregationError>();
         var missingFileCount = 0;
         var successMemberCount = 0;
 
@@ -112,213 +75,120 @@ public sealed class WorkloadAggregationRunner
                 missingFileCount++;
 
                 // MissingFile はスキップ扱いとし、致命的 errors には追加しない
-                writeLog(
-                    $"[SKIP] " +
-                    $"{member.EmployeeNumber} " +
-                    $"{member.FullName}: " +
-                    "ファイルなし (スキップ)"
-                );
+                writeLog($"[SKIP] {member.EmployeeNumber} {member.FullName}: ファイルなし (スキップ)");
                 continue;
             }
 
             try
             {
-                var memberData =
-                    ReadMemberWithRetry(
-                        member,
-                        settings.MonthlySheetName,
-                        writeLog
-                    );
-
-                foreach (var sourceRow
-                         in memberData.WorkRows)
+                var memberData = ReadMemberWithRetry(member, settings.MonthlySheetName, writeLog);
+                foreach (var sourceRow in memberData.WorkRows)
                 {
                     workRows.Add(
                         new AggregatedWorkRow(
-                            MemberConfigRow:
-                                member.RowNumber,
-                            EmployeeNumber:
-                                member.EmployeeNumber,
-                            FullName:
-                                member.FullName,
-                            SourceWorkbookPath:
-                                member.WorkbookPath,
-                            SourceRowNumber:
-                                sourceRow
-                                    .SourceRowNumber,
-                            SourceValues:
-                                sourceRow.SourceValues,
-                            TypedSourceValues:
-                                sourceRow
-                                    .TypedSourceValues,
-                            ProjectName:
-                                sourceRow.ProjectName,
-                            TaskName:
-                                sourceRow.TaskName,
-                            Note:
-                                sourceRow.Note,
-                            TotalHours:
-                                sourceRow.TotalHours
+                            MemberConfigRow: member.RowNumber,
+                            EmployeeNumber: member.EmployeeNumber,
+                            FullName: member.FullName,
+                            SourceWorkbookPath: member.WorkbookPath,
+                            SourceRowNumber: sourceRow.SourceRowNumber,
+                            SourceValues: sourceRow.SourceValues,
+                            TypedSourceValues: sourceRow.TypedSourceValues,
+                            ProjectName: sourceRow.ProjectName,
+                            TaskName: sourceRow.TaskName,
+                            Note: sourceRow.Note,
+                            TotalHours: sourceRow.TotalHours,
+                            Comments: sourceRow.Comments
                         )
                     );
                 }
 
                 overtimeRows.Add(
                     new AggregatedOvertimeRow(
-                        MemberConfigRow:
-                            member.RowNumber,
-                        EmployeeNumber:
-                            member.EmployeeNumber,
-                        FullName:
-                            member.FullName,
-                        OvertimeHours:
-                            memberData.OvertimeHours,
-                        InternalWorkHours:
-                            memberData.InternalWorkHours,
-                        TravelCost:
-                            memberData.TravelCost,
-                        PrimaryExternalWork:
-                            memberData.PrimaryExternalWork
+                        MemberConfigRow: member.RowNumber,
+                        EmployeeNumber: member.EmployeeNumber,
+                        FullName: member.FullName,
+                        OvertimeHours: memberData.OvertimeHours,
+                        InternalWorkHours: memberData.InternalWorkHours,
+                        TravelCost: memberData.TravelCost,
+                        PrimaryExternalWork: memberData.PrimaryExternalWork
                     )
                 );
 
                 successMemberCount++;
 
-                writeLog(
-                    $"[OK] " +
-                    $"{member.EmployeeNumber} " +
-                    $"{member.FullName}: " +
-                    $"工数行={memberData.WorkRows.Count}"
-                );
+                writeLog($"[OK] {member.EmployeeNumber} {member.FullName}: 工数行={memberData.WorkRows.Count}");
             }
             catch (Exception exception)
             {
                 errors.Add(
                     new WorkloadAggregationError(
-                        MemberConfigRow:
-                            member.RowNumber,
-                        EmployeeNumber:
-                            member.EmployeeNumber,
-                        FullName:
-                            member.FullName,
-                        WorkbookPath:
-                            member.WorkbookPath,
-                        ErrorType:
-                            exception.GetType().Name,
-                        Message:
-                            exception.ToString()
+                        MemberConfigRow: member.RowNumber,
+                        EmployeeNumber: member.EmployeeNumber,
+                        FullName: member.FullName,
+                        WorkbookPath: member.WorkbookPath,
+                        ErrorType: exception.GetType().Name,
+                        Message: exception.ToString()
                     )
                 );
 
-                writeLog(
-                    $"[NG] " +
-                    $"{member.EmployeeNumber} " +
-                    $"{member.FullName}: " +
-                    exception.Message
-                );
+                writeLog($"[NG] {member.EmployeeNumber} {member.FullName}: {exception.Message}");
             }
         }
 
         var data =
             new WorkloadAggregationData(
-                Year:
-                    settings.Year,
-                Month:
-                    settings.Month,
-                MonthlySheetName:
-                    settings.MonthlySheetName,
-                WorkRows:
-                    workRows,
-                OvertimeRows:
-                    overtimeRows
+                Year: settings.Year,
+                Month: settings.Month,
+                MonthlySheetName: settings.MonthlySheetName,
+                WorkRows: workRows,
+                OvertimeRows: overtimeRows
             );
 
         if (errors.Count > 0)
         {
-            throw new WorkloadAggregationException(
-                message:
-                    "個人工数表の読み取りでエラーが発生しました。",
-                errors:
-                    errors
-            );
+            throw new WorkloadAggregationException("個人工数表の読み取りでエラーが発生しました。", errors);
         }
 
-        writeLog(
-            $"工数一覧出力行数: " +
-            $"{workRows.Count}"
-        );
+        writeLog($"工数一覧出力行数: {workRows.Count}");
+        writeLog($"残業集計出力行数: {overtimeRows.Count}");
 
-        writeLog(
-            $"残業集計出力行数: " +
-            $"{overtimeRows.Count}"
-        );
+        _workbookWriter.Write(sourceWorkbookPath, destinationWorkbookPath, data);
 
-        _workbookWriter.Write(
-            sourceWorkbookPath,
-            destinationWorkbookPath,
-            data
-        );
-
-        writeLog(
-            "[OK] C#工数集計ブックを作成しました: " +
-            destinationWorkbookPath
-        );
+        writeLog($"[OK] C#工数集計ブックを作成しました: {destinationWorkbookPath}");
 
         return new WorkloadAggregationResult(
-            SourceWorkbookPath:
-                sourceWorkbookPath,
-            DestinationWorkbookPath:
-                destinationWorkbookPath,
-            Year:
-                settings.Year,
-            Month:
-                settings.Month,
-            ConfiguredMemberCount:
-                settings.Members.Count,
-            SuccessMemberCount:
-                successMemberCount,
-            MissingFileCount:
-                missingFileCount,
-            ErrorCount:
-                errors.Count,
-            WorkRowCount:
-                workRows.Count,
-            OvertimeRowCount:
-                overtimeRows.Count
+            SourceWorkbookPath: sourceWorkbookPath,
+            DestinationWorkbookPath: destinationWorkbookPath,
+            Year: settings.Year,
+            Month: settings.Month,
+            ConfiguredMemberCount: settings.Members.Count,
+            SuccessMemberCount: successMemberCount,
+            MissingFileCount: missingFileCount,
+            ErrorCount: errors.Count,
+            WorkRowCount: workRows.Count,
+            OvertimeRowCount: overtimeRows.Count
         );
     }
 
-    private MemberWorkbookData ReadMemberWithRetry(
-        AggregationMember member,
-        string monthlySheetName,
-        Action<string> writeLog)
+    private MemberWorkbookData ReadMemberWithRetry(AggregationMember member, string monthlySheetName, Action<string> writeLog)
     {
         const int maximumAttempts = 3;
         const int retryDelayMilliseconds = 2000;
+        Exception? lastException = null;
 
-        Exception? lastException =
-            null;
-
-        for (var attempt = 1;
-             attempt <= maximumAttempts;
-             attempt++)
+        for (var attempt = 1; attempt <= maximumAttempts; attempt++)
         {
             try
             {
-                return _memberReader.Read(
-                    member.WorkbookPath,
-                    monthlySheetName
-                );
+                return _memberReader.Read(member.WorkbookPath, monthlySheetName);
             }
             catch (IOException exception)
             {
-                lastException =
-                    exception;
+                lastException = exception;
             }
             catch (InvalidDataException exception)
             {
-                lastException =
-                    exception;
+                lastException = exception;
             }
 
             if (attempt >= maximumAttempts)
@@ -326,23 +196,12 @@ public sealed class WorkloadAggregationRunner
                 break;
             }
 
-            writeLog(
-                $"[WARN] 再試行します: " +
-                $"{member.FullName}, " +
-                $"{attempt}/{maximumAttempts}"
-            );
+            writeLog($"[WARN] 再試行します: {member.FullName}, {attempt}/{maximumAttempts}");
 
-            Thread.Sleep(
-                retryDelayMilliseconds
-            );
+            Thread.Sleep(retryDelayMilliseconds);
         }
 
-        throw new IOException(
-            "個人工数表を3回試行しても" +
-            "読み取れませんでした: " +
-            member.WorkbookPath,
-            lastException
-        );
+        throw new IOException($"個人工数表を3回試行しても読み取れませんでした: {member.WorkbookPath}", lastException);
     }
 }
 
@@ -378,6 +237,7 @@ public sealed record WorkloadAggregationData(
 /// <param name="TaskName">タスク名です。</param>
 /// <param name="Note">備考です。</param>
 /// <param name="TotalHours">月間合計工数です。</param>
+/// <param name="Comments">転記先列番号とコメント本文の対応表です。</param>
 public sealed record AggregatedWorkRow(
     int MemberConfigRow,
     string EmployeeNumber,
@@ -389,7 +249,8 @@ public sealed record AggregatedWorkRow(
     string ProjectName,
     string TaskName,
     string Note,
-    double TotalHours
+    double TotalHours,
+    IReadOnlyDictionary<int, string> Comments
 );
 
 /// <summary>
@@ -459,18 +320,14 @@ public sealed record WorkloadAggregationError(
 /// <summary>
 /// 1件以上の個人工数表の読込みに失敗したことを表します。
 /// </summary>
-public sealed class WorkloadAggregationException
-    : Exception
+public sealed class WorkloadAggregationException : Exception
 {
     /// <summary>
     /// 個人工数表の読込みエラーを格納した例外を初期化します。
     /// </summary>
     /// <param name="message">例外の概要です。</param>
     /// <param name="errors">メンバーごとの読込みエラーです。</param>
-    public WorkloadAggregationException(
-        string message,
-        IReadOnlyList<WorkloadAggregationError> errors)
-        : base(message)
+    public WorkloadAggregationException(string message, IReadOnlyList<WorkloadAggregationError> errors) : base(message)
     {
         Errors = errors;
     }
@@ -478,7 +335,5 @@ public sealed class WorkloadAggregationException
     /// <summary>
     /// メンバーごとに発生した個人工数表の読込みエラーを取得します。
     /// </summary>
-    public IReadOnlyList<WorkloadAggregationError>
-        Errors
-    { get; }
+    public IReadOnlyList<WorkloadAggregationError> Errors { get; }
 }

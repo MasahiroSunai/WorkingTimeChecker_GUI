@@ -41,93 +41,53 @@ public sealed class WindowsCredentialService
     /// <exception cref="Win32Exception">
     /// Windows Credential APIで保存に失敗した場合に発生します。
     /// </exception>
-    public void Save(
-        string targetName,
-        string userName,
-        string secret)
+    public void Save(string targetName, string userName, string secret)
     {
-        ValidateTargetName(
-            targetName);
-
-        ValidateUserName(
-            userName);
+        ValidateTargetName(targetName);
+        ValidateUserName(userName);
 
         if (string.IsNullOrEmpty(secret))
         {
-            throw new ArgumentException(
-                "パスワードまたはトークンが空です。",
-                nameof(secret));
+            throw new ArgumentException("パスワードまたはトークンが空です。", nameof(secret));
         }
 
-        var secretBytes =
-            Encoding.Unicode.GetBytes(
-                secret);
+        var secretBytes = Encoding.Unicode.GetBytes(secret);
 
-        if (secretBytes.Length >
-            MaximumCredentialBlobSize)
+        if (secretBytes.Length > MaximumCredentialBlobSize)
         {
-            throw new ArgumentException(
-                "資格情報が長すぎます。" +
-                $"最大サイズは{MaximumCredentialBlobSize}バイトです。",
-                nameof(secret));
+            throw new ArgumentException($"資格情報が長すぎます。最大サイズは{MaximumCredentialBlobSize}バイトです。", nameof(secret));
         }
 
-        var secretPointer =
-            Marshal.AllocCoTaskMem(
-                secretBytes.Length);
+        var secretPointer = Marshal.AllocCoTaskMem(secretBytes.Length);
 
         try
         {
-            Marshal.Copy(
-                secretBytes,
-                startIndex: 0,
-                secretPointer,
-                secretBytes.Length);
+            Marshal.Copy(secretBytes, startIndex: 0, secretPointer, secretBytes.Length);
 
-            var credential =
-                new NativeCredential
-                {
-                    Type =
-                        CredentialType.Generic,
-
-                    TargetName =
-                        targetName,
-
-                    CredentialBlobSize =
-                        (uint)secretBytes.Length,
-
-                    CredentialBlob =
-                        secretPointer,
-
-                    Persist =
-                        CredentialPersistence.LocalMachine,
-
-                    UserName =
-                        userName,
-                };
-
-            if (!CredWrite(
-                    ref credential,
-                    flags: 0))
+            var credential = new NativeCredential
             {
-                throw CreateWin32Exception(
-                    "Windows資格情報を保存できませんでした。");
+                Type = CredentialType.Generic,
+                TargetName = targetName,
+                CredentialBlobSize = (uint)secretBytes.Length,
+                CredentialBlob = secretPointer,
+                Persist = CredentialPersistence.LocalMachine,
+                UserName = userName,
+            };
+
+            if (!CredWrite(ref credential, flags: 0))
+            {
+                throw CreateWin32Exception("Windows資格情報を保存できませんでした。");
             }
         }
         finally
         {
             if (secretPointer != IntPtr.Zero)
             {
-                ZeroMemory(
-                    secretPointer,
-                    secretBytes.Length);
-
-                Marshal.FreeCoTaskMem(
-                    secretPointer);
+                ZeroMemory(secretPointer, secretBytes.Length);
+                Marshal.FreeCoTaskMem(secretPointer);
             }
 
-            CryptographicOperations.ZeroMemory(
-                secretBytes);
+            CryptographicOperations.ZeroMemory(secretBytes);
         }
     }
 
@@ -147,58 +107,35 @@ public sealed class WindowsCredentialService
     /// <exception cref="Win32Exception">
     /// Windows Credential APIの呼出しに失敗した場合に発生します。
     /// </exception>
-    public StoredCredential? Get(
-        string targetName)
+    public static StoredCredential? Get(string targetName)
     {
-        ValidateTargetName(
-            targetName);
+        ValidateTargetName(targetName);
 
-        if (!CredRead(
-                targetName,
-                CredentialType.Generic,
-                flags: 0,
-                out var credentialPointer))
+        if (!CredRead(targetName, CredentialType.Generic, flags: 0, out var credentialPointer))
         {
-            var errorCode =
-                Marshal.GetLastWin32Error();
-
+            var errorCode = Marshal.GetLastWin32Error();
             if (errorCode == ErrorNotFound)
             {
                 return null;
             }
 
-            throw new Win32Exception(
-                errorCode,
-                "Windows資格情報を取得できませんでした。");
+            throw new Win32Exception(errorCode, "Windows資格情報を取得できませんでした。");
         }
 
         try
         {
-            var credential =
-                Marshal.PtrToStructure<NativeCredential>(
-                    credentialPointer);
-
-            var userName =
-                credential.UserName
-                ?? string.Empty;
-
-            var secret =
-                ReadSecret(
-                    credential.CredentialBlob,
-                    credential.CredentialBlobSize);
+            var credential = Marshal.PtrToStructure<NativeCredential>(credentialPointer);
+            var userName = credential.UserName ?? string.Empty;
+            var secret = ReadSecret(credential.CredentialBlob, credential.CredentialBlobSize);
 
             return new StoredCredential(
-                TargetName:
-                    targetName,
-                UserName:
-                    userName,
-                Secret:
-                    secret);
+                TargetName: targetName,
+                UserName: userName,
+                Secret: secret);
         }
         finally
         {
-            CredFree(
-                credentialPointer);
+            CredFree(credentialPointer);
         }
     }
 
@@ -232,122 +169,76 @@ public sealed class WindowsCredentialService
     /// <exception cref="Win32Exception">
     /// Windows Credential APIの呼出しに失敗した場合に発生します。
     /// </exception>
-    public bool Remove(
-        string targetName)
+    public bool Remove(string targetName)
     {
-        ValidateTargetName(
-            targetName);
-
-        if (CredDelete(
-                targetName,
-                CredentialType.Generic,
-                flags: 0))
+        ValidateTargetName(targetName);
+        if (CredDelete(targetName, CredentialType.Generic, flags: 0))
         {
             return true;
         }
 
-        var errorCode =
-            Marshal.GetLastWin32Error();
-
+        var errorCode = Marshal.GetLastWin32Error();
         if (errorCode == ErrorNotFound)
         {
             return false;
         }
 
-        throw new Win32Exception(
-            errorCode,
-            "Windows資格情報を削除できませんでした。");
+        throw new Win32Exception(errorCode, "Windows資格情報を削除できませんでした。");
     }
 
-    private static string ReadSecret(
-        IntPtr credentialBlob,
-        uint credentialBlobSize)
+    private static string ReadSecret(IntPtr credentialBlob, uint credentialBlobSize)
     {
-        if (credentialBlob == IntPtr.Zero ||
-            credentialBlobSize == 0)
+        if (credentialBlob == IntPtr.Zero || credentialBlobSize == 0)
         {
             return string.Empty;
         }
 
-        if (credentialBlobSize >
-            int.MaxValue)
+        if (credentialBlobSize > int.MaxValue)
         {
-            throw new InvalidDataException(
-                "資格情報のサイズが不正です。");
+            throw new InvalidDataException("資格情報のサイズが不正です。");
         }
 
-        var byteLength =
-            checked((int)credentialBlobSize);
-
+        var byteLength = checked((int)credentialBlobSize);
         if (byteLength % 2 != 0)
         {
-            throw new InvalidDataException(
-                "資格情報の文字列サイズが不正です。");
+            throw new InvalidDataException("資格情報の文字列サイズが不正です。");
         }
 
-        return Marshal.PtrToStringUni(
-                   credentialBlob,
-                   byteLength / 2)
-               ?? string.Empty;
+        return Marshal.PtrToStringUni(credentialBlob, byteLength / 2) ?? string.Empty;
     }
 
-    private static void ValidateTargetName(
-        string targetName)
+    private static void ValidateTargetName(string targetName)
     {
-        if (string.IsNullOrWhiteSpace(
-                targetName))
+        if (string.IsNullOrWhiteSpace(targetName))
         {
-            throw new ArgumentException(
-                "資格情報の識別名が空です。",
-                nameof(targetName));
+            throw new ArgumentException("資格情報の識別名が空です。", nameof(targetName));
         }
 
-        var requiredPrefix =
-            CredentialNames.Prefix + "/";
-
-        if (!targetName.StartsWith(
-                requiredPrefix,
-                StringComparison.Ordinal))
+        var requiredPrefix = CredentialNames.Prefix + "/";
+        if (!targetName.StartsWith(requiredPrefix, StringComparison.Ordinal))
         {
-            throw new ArgumentException(
-                "WorkingTimeChecker以外の資格情報名は" +
-                "使用できません。",
-                nameof(targetName));
+            throw new ArgumentException("WorkingTimeChecker以外の資格情報名は使用できません。", nameof(targetName));
         }
     }
 
-    private static void ValidateUserName(
-        string userName)
+    private static void ValidateUserName(string userName)
     {
-        if (string.IsNullOrWhiteSpace(
-                userName))
+        if (string.IsNullOrWhiteSpace(userName))
         {
-            throw new ArgumentException(
-                "ユーザー名が空です。",
-                nameof(userName));
+            throw new ArgumentException("ユーザー名が空です。", nameof(userName));
         }
     }
 
-    private static Win32Exception CreateWin32Exception(
-        string message)
+    private static Win32Exception CreateWin32Exception(string message)
     {
-        return new Win32Exception(
-            Marshal.GetLastWin32Error(),
-            message);
+        return new Win32Exception(Marshal.GetLastWin32Error(), message);
     }
 
-    private static void ZeroMemory(
-        IntPtr pointer,
-        int length)
+    private static void ZeroMemory(IntPtr pointer, int length)
     {
-        for (var index = 0;
-             index < length;
-             index++)
+        for (var index = 0; index < length; index++)
         {
-            Marshal.WriteByte(
-                pointer,
-                index,
-                0);
+            Marshal.WriteByte(pointer, index, 0);
         }
     }
 
@@ -386,8 +277,7 @@ public sealed class WindowsCredentialService
         [MarshalAs(UnmanagedType.LPWStr)]
         public string? Comment;
 
-        public System.Runtime.InteropServices.ComTypes.FILETIME
-            LastWritten;
+        public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten;
 
         public uint CredentialBlobSize;
 
@@ -406,42 +296,18 @@ public sealed class WindowsCredentialService
         public string? UserName;
     }
 
-    [DllImport(
-        "advapi32.dll",
-        EntryPoint = "CredWriteW",
-        CharSet = CharSet.Unicode,
-        SetLastError = true)]
+    [DllImport("advapi32.dll", EntryPoint = "CredWriteW", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CredWrite(
-        ref NativeCredential credential,
-        uint flags);
+    private static extern bool CredWrite(ref NativeCredential credential, uint flags);
 
-    [DllImport(
-        "advapi32.dll",
-        EntryPoint = "CredReadW",
-        CharSet = CharSet.Unicode,
-        SetLastError = true)]
+    [DllImport("advapi32.dll", EntryPoint = "CredReadW", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CredRead(
-        string target,
-        CredentialType type,
-        uint flags,
-        out IntPtr credential);
+    private static extern bool CredRead(string target, CredentialType type, uint flags, out IntPtr credential);
 
-    [DllImport(
-        "advapi32.dll",
-        EntryPoint = "CredDeleteW",
-        CharSet = CharSet.Unicode,
-        SetLastError = true)]
+    [DllImport("advapi32.dll", EntryPoint = "CredDeleteW", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CredDelete(
-        string target,
-        CredentialType type,
-        uint flags);
+    private static extern bool CredDelete(string target, CredentialType type, uint flags);
 
-    [DllImport(
-        "advapi32.dll",
-        SetLastError = false)]
-    private static extern void CredFree(
-        IntPtr buffer);
+    [DllImport("advapi32.dll", SetLastError = false)]
+    private static extern void CredFree(IntPtr buffer);
 }

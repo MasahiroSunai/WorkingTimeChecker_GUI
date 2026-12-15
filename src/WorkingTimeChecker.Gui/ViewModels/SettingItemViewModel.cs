@@ -56,11 +56,7 @@ public sealed partial class SettingItemViewModel : ObservableObject
     /// <param name="displayName">画面へ表示する設定名です。</param>
     /// <param name="value">現在の設定値です。</param>
     /// <param name="editorType">画面上の入力方法です。</param>
-    public SettingItemViewModel(
-        string fullKey,
-        string displayName,
-        string value,
-        SettingEditorType editorType)
+    public SettingItemViewModel(string fullKey, string displayName, string value, SettingEditorType editorType)
     {
         FullKey = fullKey;
         DisplayName = displayName;
@@ -97,34 +93,10 @@ public sealed partial class SettingItemViewModel : ObservableObject
     {
         return EditorType switch
         {
-            SettingEditorType.ExecutionMode =>
-                SelectedIndex == 1
-                    ? "true"
-                    : "false",
-
-            SettingEditorType.Boolean =>
-                BooleanValue
-                    ? "true"
-                    : "false",
-
-            SettingEditorType.Integer =>
-                int.Parse(
-                    StringValue.Trim(),
-                    System.Globalization
-                        .CultureInfo
-                        .InvariantCulture)
-                .ToString(
-                    System.Globalization
-                        .CultureInfo
-                        .InvariantCulture),
-
-            _ =>
-                "'" +
-                StringValue.Replace(
-                    "'",
-                    "''",
-                    StringComparison.Ordinal) +
-                "'",
+            SettingEditorType.ExecutionMode => SelectedIndex == 1 ? "true" : "false",
+            SettingEditorType.Boolean => BooleanValue ? "true" : "false",
+            SettingEditorType.Integer => int.Parse(StringValue.Trim(), System.Globalization.CultureInfo.InvariantCulture).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            _ => $"'{StringValue.Replace("'", "''", StringComparison.Ordinal)}'",
         };
     }
 }

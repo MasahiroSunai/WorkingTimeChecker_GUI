@@ -9,15 +9,12 @@ public static class CredentialNames
     /// <summary>
     /// WorkingTimeChecker用資格情報の接頭辞です。
     /// </summary>
-    public const string Prefix =
-        "PERSOL_CROSS_TECHNOLOGY/WorkingTimeChecker";
+    public const string Prefix = "PERSOL_CROSS_TECHNOLOGY/WorkingTimeChecker";
 
     /// <summary>
     /// Windows資格情報マネージャーで管理する環境変数名を取得します。
     /// </summary>
-    public static IReadOnlyList<string>
-        RequiredEnvironmentVariableNames
-    { get; } =
+    public static IReadOnlyList<string> RequiredEnvironmentVariableNames { get; } =
         [
             "DNDEV_AWS_ID",
             "DNDEV_AWS_PASSWORD",
@@ -39,16 +36,11 @@ public static class CredentialNames
     /// <exception cref="ArgumentException">
     /// 環境変数名が空、またはWorkingTimeCheckerの管理対象でない場合に発生します。
     /// </exception>
-    public static string GetTargetName(
-        string environmentVariableName)
+    public static string GetTargetName(string environmentVariableName)
     {
-        ValidateEnvironmentVariableName(
-            environmentVariableName);
+        ValidateEnvironmentVariableName(environmentVariableName);
 
-        return
-            Prefix +
-            "/" +
-            environmentVariableName;
+        return $"{Prefix}/{environmentVariableName}";
     }
 
     /// <summary>
@@ -60,34 +52,21 @@ public static class CredentialNames
     /// <returns>
     /// WorkingTimeCheckerが管理する環境変数の場合はtrueです。
     /// </returns>
-    public static bool IsRequiredEnvironmentVariable(
-        string environmentVariableName)
+    public static bool IsRequiredEnvironmentVariable(string environmentVariableName)
     {
-        return
-            RequiredEnvironmentVariableNames.Contains(
-                environmentVariableName,
-                StringComparer.Ordinal);
+        return RequiredEnvironmentVariableNames.Contains(environmentVariableName, StringComparer.Ordinal);
     }
 
-    private static void ValidateEnvironmentVariableName(
-        string environmentVariableName)
+    private static void ValidateEnvironmentVariableName(string environmentVariableName)
     {
-        if (string.IsNullOrWhiteSpace(
-                environmentVariableName))
+        if (string.IsNullOrWhiteSpace(environmentVariableName))
         {
-            throw new ArgumentException(
-                "環境変数名が空です。",
-                nameof(environmentVariableName));
+            throw new ArgumentException("環境変数名が空です。", nameof(environmentVariableName));
         }
 
-        if (!IsRequiredEnvironmentVariable(
-                environmentVariableName))
+        if (!IsRequiredEnvironmentVariable(environmentVariableName))
         {
-            throw new ArgumentException(
-                "WorkingTimeCheckerで管理しない" +
-                "環境変数名です: " +
-                environmentVariableName,
-                nameof(environmentVariableName));
+            throw new ArgumentException($"WorkingTimeCheckerで管理しない環境変数名です: {environmentVariableName}", nameof(environmentVariableName));
         }
     }
 }

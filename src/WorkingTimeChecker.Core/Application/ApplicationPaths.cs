@@ -15,20 +15,17 @@ public static class ApplicationPaths
     /// <summary>
     /// Company属性を取得できない場合に使用する会社名です。
     /// </summary>
-    private const string DefaultCompanyName =
-        "PERSOL_CROSS_TECHNOLOGY";
+    private const string DefaultCompanyName = "PERSOL_CROSS_TECHNOLOGY";
 
     /// <summary>
     /// GUI、CLI、Runnerで共通して使用するアプリ名です。
     /// </summary>
-    private const string ApplicationDirectoryName =
-        "WorkingTimeChecker";
+    private const string ApplicationDirectoryName = "WorkingTimeChecker";
 
     /// <summary>
     /// アプリケーションデータの保存先に使用する会社名を取得します。
     /// </summary>
-    public static string CompanyName =>
-        GetCompanyName();
+    public static string CompanyName => GetCompanyName();
 
     /// <summary>
     /// WorkingTimeCheckerの設定、ログ、Runtime、状態データを保存する
@@ -36,8 +33,7 @@ public static class ApplicationPaths
     /// </summary>
     public static string ApplicationDataDirectory =>
         Path.Combine(
-            Environment.GetFolderPath(
-                Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             CompanyName,
             ApplicationDirectoryName);
 
@@ -138,28 +134,17 @@ public static class ApplicationPaths
     /// </returns>
     private static string GetCompanyName()
     {
-        var entryAssembly =
-            Assembly.GetEntryAssembly();
+        var entryAssembly = Assembly.GetEntryAssembly();
 
-        var companyName =
-            entryAssembly?
-                .GetCustomAttribute<AssemblyCompanyAttribute>()?
-                .Company;
+        var companyName = entryAssembly?.GetCustomAttribute<AssemblyCompanyAttribute>()?.Company;
 
         if (string.IsNullOrWhiteSpace(companyName))
         {
-            var executingAssembly =
-                Assembly.GetExecutingAssembly();
-
-            companyName =
-                executingAssembly
-                    .GetCustomAttribute<AssemblyCompanyAttribute>()?
-                    .Company;
+            var executingAssembly = Assembly.GetExecutingAssembly();
+            companyName = executingAssembly.GetCustomAttribute<AssemblyCompanyAttribute>()?.Company;
         }
 
-        return GetSafeDirectoryName(
-            companyName,
-            DefaultCompanyName);
+        return GetSafeDirectoryName(companyName, DefaultCompanyName);
     }
 
     /// <summary>
@@ -174,22 +159,13 @@ public static class ApplicationPaths
     /// <returns>
     /// 使用できない文字をアンダースコアへ置き換えた文字列です。
     /// </returns>
-    private static string GetSafeDirectoryName(
-        string? value,
-        string fallbackValue)
+    private static string GetSafeDirectoryName(string? value, string fallbackValue)
     {
-        var directoryName =
-            string.IsNullOrWhiteSpace(value)
-                ? fallbackValue
-                : value.Trim();
+        var directoryName = string.IsNullOrWhiteSpace(value) ? fallbackValue : value.Trim();
 
-        foreach (var invalidCharacter in
-                 Path.GetInvalidFileNameChars())
+        foreach (var invalidCharacter in Path.GetInvalidFileNameChars())
         {
-            directoryName =
-                directoryName.Replace(
-                    invalidCharacter,
-                    '_');
+            directoryName = directoryName.Replace(invalidCharacter, '_');
         }
 
         return directoryName;
@@ -205,12 +181,8 @@ public static class ApplicationPaths
     /// ファイル名はWorkingTimeChecker_yyyyMM.htmlです。
     /// 同じ年月のレポートは上書きされます。
     /// </remarks>
-    public static string GetReportHtmlPath(
-        int year,
-        int month)
+    public static string GetReportHtmlPath(int year, int month)
     {
-        return Path.Combine(
-            ReportDirectory,
-            $"WorkingTimeChecker_{year}{month:00}.html");
+        return Path.Combine(ReportDirectory, $"WorkingTimeChecker_{year}{month:00}.html");
     }
 }

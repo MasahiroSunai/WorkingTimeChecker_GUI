@@ -6,8 +6,7 @@
 /// <param name="Errors">
 /// 検出されたエラーメッセージです。
 /// </param>
-public sealed record ConfigValidationResult(
-    IReadOnlyList<string> Errors)
+public sealed record ConfigValidationResult(IReadOnlyList<string> Errors)
 {
     /// <summary>
     /// エラーがなく、有効な設定かどうかを取得します。

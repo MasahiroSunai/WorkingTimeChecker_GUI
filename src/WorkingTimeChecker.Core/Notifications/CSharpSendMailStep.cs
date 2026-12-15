@@ -17,9 +17,7 @@ public sealed class CSharpSendMailStep
     /// <summary>
     /// 対象年月とメール宛先を読み取るサービスです。
     /// </summary>
-    private readonly ConfigFileService
-        _configFileService =
-            new();
+    private readonly ConfigFileService _configFileService = new();
 
     /// <summary>
     /// 対象年月の差異HTMLレポートを読み込み、設定された宛先へ送信します。
@@ -52,47 +50,23 @@ public sealed class CSharpSendMailStep
     /// <exception cref="OperationCanceledException">
     /// 処理がキャンセルされた場合に発生します。
     /// </exception>
-    public async Task<int> RunAsync(
-        string configPath,
-        Action<string> writeLog,
-        CancellationToken cancellationToken)
+    public async Task<int> RunAsync(string configPath, Action<string> writeLog, CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(
-            configPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
+        ArgumentNullException.ThrowIfNull(writeLog);
+        cancellationToken.ThrowIfCancellationRequested();
 
-        ArgumentNullException.ThrowIfNull(
-            writeLog);
+        var targetMonth = ResolveTargetMonth(_configFileService.ReadScalar(configPath, "system", "target_month"));
+        var toAddress = _configFileService.ReadScalar(configPath, "system", "toAddress");
 
-        cancellationToken
-            .ThrowIfCancellationRequested();
-
-        var targetMonth =
-            ResolveTargetMonth(
-                _configFileService.ReadScalar(
-                    configPath,
-                    "system",
-                    "target_month"));
-
-        var toAddress =
-            _configFileService.ReadScalar(
-                configPath,
-                "system",
-                "toAddress");
-
-        if (string.IsNullOrWhiteSpace(
-                toAddress))
+        if (string.IsNullOrWhiteSpace(toAddress))
         {
-            throw new InvalidDataException(
-                "system.toAddressが設定されていません。");
+            throw new InvalidDataException("system.toAddressが設定されていません。");
         }
 
-        var reportPath =
-            ApplicationPaths.GetReportHtmlPath(
-                targetMonth.Year,
-                targetMonth.Month);
+        var reportPath = ApplicationPaths.GetReportHtmlPath(targetMonth.Year, targetMonth.Month);
 
-        if (!File.Exists(
-                reportPath))
+        if (!File.Exists(reportPath))
         {
             throw new FileNotFoundException(
                 "送信用の差異HTMLレポートがありません。" +
@@ -101,45 +75,23 @@ public sealed class CSharpSendMailStep
                 reportPath);
         }
 
-        var htmlBody =
-            await File.ReadAllTextAsync(
-                reportPath,
-                cancellationToken);
-
+        var htmlBody = await File.ReadAllTextAsync(reportPath, cancellationToken);
         var subject = "【自動送信】【PXT連絡】工数表⇔Web勤怠相違";
 
-        writeLog(
-            ">> メールを送信します: " +
-            toAddress);
-
-        SendOutlookMail(
-            toAddress,
-            subject,
-            htmlBody);
-
-        writeLog(
-            "[OK] メール送信完了");
+        writeLog($">> メールを送信します: {toAddress}");
+        SendOutlookMail(toAddress, subject, htmlBody);
+        writeLog("[OK] メール送信完了");
 
         return 0;
     }
 
-    private static DateTime ResolveTargetMonth(
-        string? value)
+    private static DateTime ResolveTargetMonth(string? value)
     {
-        if (string.IsNullOrWhiteSpace(
-                value) ||
-            string.Equals(
-                value,
-                "auto",
-                StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(value) ||
+            string.Equals(value, "auto", StringComparison.OrdinalIgnoreCase))
         {
-            var now =
-                DateTime.Now;
-
-            return new DateTime(
-                now.Year,
-                now.Month,
-                1);
+            var now = DateTime.Now;
+            return new DateTime(now.Year, now.Month, 1);
         }
 
         var formats =
@@ -154,22 +106,14 @@ public sealed class CSharpSendMailStep
         if (DateTime.TryParseExact(
                 value,
                 formats,
-                System.Globalization
-                    .CultureInfo
-                    .InvariantCulture,
-                System.Globalization
-                    .DateTimeStyles
-                    .None,
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,
                 out var targetMonth))
         {
-            return new DateTime(
-                targetMonth.Year,
-                targetMonth.Month,
-                1);
+            return new DateTime(targetMonth.Year, targetMonth.Month, 1);
         }
 
-        throw new InvalidDataException(
-            "system.target_monthの形式が不正です。");
+        throw new InvalidDataException("system.target_monthの形式が不正です。");
     }
 
     /// <summary>
@@ -179,55 +123,29 @@ public sealed class CSharpSendMailStep
     /// 下書き表示は行わず、MailItem.Sendを呼び出します。
     /// 使用したCOMオブジェクトは処理後に解放します。
     /// </remarks>
-    private static void SendOutlookMail(
-        string toAddress,
-        string subject,
-        string htmlBody)
+    private static void SendOutlookMail(string toAddress, string subject, string htmlBody)
     {
-        var outlookType =
-            Type.GetTypeFromProgID(
-                "Outlook.Application")
-            ?? throw new InvalidOperationException(
-                "Microsoft Outlookを起動できません。");
-
-        dynamic outlook =
-            Activator.CreateInstance(
-                outlookType)
-            ?? throw new InvalidOperationException(
-                "Microsoft Outlookを生成できません。");
-
-        dynamic mail =
-            outlook.CreateItem(0);
+        var outlookType = Type.GetTypeFromProgID("Outlook.Application") ?? throw new InvalidOperationException("Microsoft Outlookを起動できません。");
+        dynamic outlook = Activator.CreateInstance(outlookType) ?? throw new InvalidOperationException("Microsoft Outlookを生成できません。");
+        dynamic mail = outlook.CreateItem(0);
 
         try
         {
-            mail.To =
-                toAddress;
-
-            mail.Subject =
-                subject;
-
-            mail.HTMLBody =
-                htmlBody;
-
+            mail.To = toAddress;
+            mail.Subject = subject;
+            mail.HTMLBody = htmlBody;
             mail.Send();
         }
         finally
         {
             if (mail is not null)
             {
-                System.Runtime.InteropServices
-                    .Marshal
-                    .FinalReleaseComObject(
-                        mail);
+                System.Runtime.InteropServices.Marshal.FinalReleaseComObject(mail);
             }
 
             if (outlook is not null)
             {
-                System.Runtime.InteropServices
-                    .Marshal
-                    .FinalReleaseComObject(
-                        outlook);
+                System.Runtime.InteropServices.Marshal.FinalReleaseComObject(outlook);
             }
         }
     }
