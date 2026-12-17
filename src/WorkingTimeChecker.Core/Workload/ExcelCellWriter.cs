@@ -195,29 +195,6 @@ internal static class ExcelCellWriter
         return ExcelCellReader.GetCell(worksheetPart, rowIndex, columnIndex)?.StyleIndex?.Value;
     }
 
-    /// <summary>
-    /// 指定した列範囲について、コピー元行のセル書式をコピー先行へ設定します。
-    /// </summary>
-    /// <param name="worksheetPart">対象ワークシートです。</param>
-    /// <param name="sourceRow">書式のコピー元となる行番号です。</param>
-    /// <param name="destinationRow">書式を設定する行番号です。</param>
-    /// <param name="firstColumn">コピー対象の最初の列番号です。</param>
-    /// <param name="lastColumn">コピー対象の最後の列番号です。</param>
-    public static void CopyRowStyles(WorksheetPart worksheetPart, uint sourceRow, uint destinationRow, int firstColumn, int lastColumn)
-    {
-        for (var column = firstColumn; column <= lastColumn; column++)
-        {
-            var sourceStyle = GetStyleIndex(worksheetPart, sourceRow, column);
-            if (!sourceStyle.HasValue)
-            {
-                continue;
-            }
-
-            var destinationCell = GetOrCreateCell(worksheetPart, destinationRow, column);
-            destinationCell.StyleIndex = sourceStyle.Value;
-        }
-    }
-
     private static void ClearValue(Cell cell)
     {
         cell.CellFormula = null;

@@ -107,15 +107,11 @@ public sealed class AggregationWorkbookWriter
         for (var index = 0; index < data.WorkRows.Count; index++)
         {
             var destinationRow = ExcelLayouts.WorkList.FirstDataRow + checked((uint)index);
-            if (destinationRow != ExcelLayouts.WorkList.FirstDataRow)
-            {
-                ExcelCellWriter.CopyRowStyles(worksheetPart, ExcelLayouts.WorkList.FirstDataRow, destinationRow, ExcelLayouts.WorkList.EmployeeNumberColumn, ExcelLayouts.WorkList.LastDataColumn);
-            }
-
             var workRow = data.WorkRows[index];
+
             WriteEmployeeNumber(worksheetPart, destinationRow, workRow.EmployeeNumber);
-            ExcelCellWriter.WriteText(worksheetPart, destinationRow, ExcelLayouts.WorkList.EmployeeNameColumn, workRow.FullName,
-                ExcelCellWriter.GetStyleIndex(worksheetPart, ExcelLayouts.WorkList.FirstDataRow, ExcelLayouts.WorkList.EmployeeNameColumn));
+
+            ExcelCellWriter.WriteText(worksheetPart, destinationRow, ExcelLayouts.WorkList.EmployeeNameColumn, workRow.FullName);
 
             foreach (var item in workRow.Comments)
             {
@@ -128,27 +124,13 @@ public sealed class AggregationWorkbookWriter
             for (var sourceIndex = 0; sourceIndex < workRow.TypedSourceValues.Count; sourceIndex++)
             {
                 var destinationColumn = sourceIndex + ExcelLayouts.WorkList.FirstDataColumn;
-                var styleIndex = ExcelCellWriter.GetStyleIndex(worksheetPart, ExcelLayouts.WorkList.FirstDataRow, destinationColumn);
-                ExcelCellWriter.WriteValue(worksheetPart, destinationRow, destinationColumn, workRow.TypedSourceValues[sourceIndex], styleIndex);
+                ExcelCellWriter.WriteValue(worksheetPart, destinationRow, destinationColumn, workRow.TypedSourceValues[sourceIndex]);
             }
 
             // VBAと同じく、J列とK列は
             // 個人工数表の次行の値で上書きします。
-            ExcelCellWriter.WriteText(
-                worksheetPart,
-                destinationRow,
-                ExcelLayouts.WorkList.TaskColumn,
-                workRow.TaskName,
-                ExcelCellWriter.GetStyleIndex(worksheetPart, ExcelLayouts.WorkList.FirstDataRow, ExcelLayouts.WorkList.TaskColumn)
-            );
-
-            ExcelCellWriter.WriteText(
-                worksheetPart,
-                destinationRow,
-                ExcelLayouts.WorkList.NoteColumn,
-                workRow.Note,
-                ExcelCellWriter.GetStyleIndex(worksheetPart, ExcelLayouts.WorkList.FirstDataRow, ExcelLayouts.WorkList.NoteColumn)
-            );
+            ExcelCellWriter.WriteText(worksheetPart, destinationRow, ExcelLayouts.WorkList.TaskColumn, workRow.TaskName);
+            ExcelCellWriter.WriteText(worksheetPart, destinationRow, ExcelLayouts.WorkList.NoteColumn, workRow.Note);
         }
 
         ExcelCellCommentHelper.ReplaceComments(
@@ -156,15 +138,7 @@ public sealed class AggregationWorkbookWriter
             ExcelLayouts.WorkList.FirstDataColumn, ExcelLayouts.WorkList.LastDataColumn, outputComments);
 
         // 更新日時はVBAと同じG2へ記録します。
-        var updateTimeStyle = ExcelCellWriter.GetStyleIndex(worksheetPart, ExcelLayouts.WorkList.UpdateTimeRow, ExcelLayouts.WorkList.UpdateTimeColumn);
-
-        ExcelCellWriter.WriteNumber(
-            worksheetPart,
-            ExcelLayouts.WorkList.UpdateTimeRow,
-            ExcelLayouts.WorkList.UpdateTimeColumn,
-            DateTime.Now.ToOADate(),
-            updateTimeStyle
-        );
+        ExcelCellWriter.WriteNumber(worksheetPart, ExcelLayouts.WorkList.UpdateTimeRow, ExcelLayouts.WorkList.UpdateTimeColumn, DateTime.Now.ToOADate());
     }
 
     private static void WriteOvertimeSheet(WorksheetPart worksheetPart, WorkloadAggregationData data)
@@ -184,18 +158,6 @@ public sealed class AggregationWorkbookWriter
         for (var index = 0; index < data.OvertimeRows.Count; index++)
         {
             var destinationRow = ExcelLayouts.Overtime.FirstDataRow + checked((uint)index);
-
-            if (destinationRow != ExcelLayouts.Overtime.FirstDataRow)
-            {
-                ExcelCellWriter.CopyRowStyles(
-                    worksheetPart,
-                    ExcelLayouts.Overtime.FirstDataRow,
-                    destinationRow,
-                    ExcelLayouts.Overtime.FirstDataColumn,
-                    ExcelLayouts.Overtime.LastDataColumn
-                );
-            }
-
             var overtimeRow = data.OvertimeRows[index];
 
             string[] overtimeData = new string[]
@@ -210,22 +172,19 @@ public sealed class AggregationWorkbookWriter
             for (var columnIndex = 0; columnIndex < overtimeData.Length; columnIndex++)
             {
                 var destinationColumn = ExcelLayouts.Overtime.FirstDataColumn + columnIndex;
-                var styleIndex = ExcelCellWriter.GetStyleIndex(worksheetPart, ExcelLayouts.Overtime.FirstDataRow, destinationColumn);
-                ExcelCellWriter.WriteText(worksheetPart, destinationRow, destinationColumn, overtimeData[columnIndex], styleIndex);
+                ExcelCellWriter.WriteText(worksheetPart, destinationRow, destinationColumn, overtimeData[columnIndex]);
             }
         }
     }
 
     private static void WriteEmployeeNumber(WorksheetPart worksheetPart, uint rowIndex, string employeeNumber)
     {
-        var styleIndex = ExcelCellWriter.GetStyleIndex(worksheetPart, ExcelLayouts.WorkList.FirstDataRow, ExcelLayouts.WorkList.EmployeeNumberColumn);
         if (double.TryParse(employeeNumber, NumberStyles.Integer, CultureInfo.InvariantCulture, out var numericEmployeeNumber))
         {
-            ExcelCellWriter.WriteNumber(worksheetPart, rowIndex, ExcelLayouts.WorkList.EmployeeNumberColumn, numericEmployeeNumber, styleIndex);
+            ExcelCellWriter.WriteNumber(worksheetPart, rowIndex, ExcelLayouts.WorkList.EmployeeNumberColumn, numericEmployeeNumber);
             return;
         }
-
-        ExcelCellWriter.WriteText(worksheetPart, rowIndex, ExcelLayouts.WorkList.EmployeeNumberColumn, employeeNumber, styleIndex);
+        ExcelCellWriter.WriteText(worksheetPart, rowIndex, ExcelLayouts.WorkList.EmployeeNumberColumn, employeeNumber);
     }
 
     private static uint FindLastUsedRow(WorksheetPart worksheetPart, uint minimumRow, int keyColumn)
