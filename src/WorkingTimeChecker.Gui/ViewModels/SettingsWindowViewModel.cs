@@ -48,7 +48,6 @@ public partial class SettingsWindowViewModel : ObservableObject
         ["confluence.geniie.upload_page_id"] = "geniie 更新ページID",
         ["salesforce.target_org"] = "Salesforce接続先エイリアス",
         ["salesforce.instance_url"] = "SalesforceログインURL",
-        ["salesforce.report_id"] = "SalesforceレポートID",
         ["salesforce.timeout_seconds"] = "Salesforceタイムアウト秒",
         ["paths.workload_download_dir"] = "工数表ダウンロード先",
         ["paths.workload_aggregate_file"] = "工数集計ファイル",

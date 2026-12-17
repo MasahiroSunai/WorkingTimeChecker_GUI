@@ -192,9 +192,11 @@ static CommandOptions ParseArguments(string[] commandLineArguments)
         throw new ArgumentException("--onlyは--fromまたは--toと同時に使えません。");
     }
 
-    if (validate && !string.Equals(only, "ExcelMacro", StringComparison.OrdinalIgnoreCase))
+    if (validate &&
+        !string.Equals(only, "ExcelMacro", StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(only, "WebAttendanceDownload", StringComparison.OrdinalIgnoreCase))
     {
-        throw new ArgumentException("--validateは--only ExcelMacroと組み合わせてください。");
+        throw new ArgumentException("--validateは--only ExcelMacroまたはWebAttendanceDownloadと組み合わせてください。");
     }
 
     return new CommandOptions(
@@ -280,6 +282,8 @@ static IReadOnlyList<string> GetUsageLines()
             "  WorkingTimeChecker.Cli.exe --only ステップ名",
             "  WorkingTimeChecker.Cli.exe " +
             "--only ExcelMacro --validate",
+            "  WorkingTimeChecker.Cli.exe " +
+            "--only WebAttendanceDownload --validate",
             "  WorkingTimeChecker.Cli.exe --from ステップ名",
             "  WorkingTimeChecker.Cli.exe --to ステップ名",
             "  WorkingTimeChecker.Cli.exe " +

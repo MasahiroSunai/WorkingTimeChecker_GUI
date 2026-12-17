@@ -17,7 +17,7 @@ public sealed class SalesforceCliValidationService
     private readonly ConfigFileService _configFileService = new();
 
     /// <summary>
-    /// Salesforce CLIの存在、Org接続状態、指定レポートへのアクセスを確認します。
+    /// Salesforce CLIの存在、Org接続状態、勤怠明細へのSOQLアクセスを確認します。
     /// </summary>
     /// <param name="configPath">実行時に使用するconfig.yamlのパスです。</param>
     /// <param name="writeLog">検証状況を出力するログ処理です。</param>
@@ -30,12 +30,11 @@ public sealed class SalesforceCliValidationService
     /// </exception>
     /// <exception cref="FileNotFoundException">
     /// Salesforce CLIが見つからない場合に発生します。
-    /// </exception>
     /// <exception cref="InvalidDataException">
-    /// Salesforce設定またはレポートIDが不正な場合に発生します。
+    /// Salesforce設定またはSOQLの取得結果が不正な場合に発生します。
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// Salesforce CLIの起動、Org接続、またはレポートアクセス確認に失敗した場合に発生します。
+    /// Salesforce CLIの起動、Org接続、またはSOQL実行に失敗した場合に発生します。
     /// </exception>
     /// <exception cref="TimeoutException">
     /// Salesforce CLIが設定された制限時間内に完了しない場合に発生します。
@@ -51,10 +50,7 @@ public sealed class SalesforceCliValidationService
         cancellationToken.ThrowIfCancellationRequested();
 
         var targetOrg = ReadRequiredSetting(configPath, "target_org");
-        var reportId = ReadRequiredSetting(configPath, "report_id");
         var timeoutSeconds = ReadTimeoutSeconds(configPath);
-
-        ValidateReportId(reportId);
 
         var sfPath = FindSalesforceCliPath();
 
@@ -62,7 +58,7 @@ public sealed class SalesforceCliValidationService
         writeLog($"[OK] Salesforce接続先: {targetOrg}");
 
         await ValidateOrgConnectionAsync(sfPath, targetOrg, timeoutSeconds, writeLog, cancellationToken);
-        await ValidateReportAccessAsync(sfPath, targetOrg, reportId, timeoutSeconds, writeLog, cancellationToken);
+        await ValidateSoqlAccessAsync(sfPath, targetOrg, timeoutSeconds, writeLog, cancellationToken);
     }
 
     private string ReadRequiredSetting(string configPath, string key)
@@ -91,15 +87,6 @@ public sealed class SalesforceCliValidationService
         return timeoutSeconds;
     }
 
-    private static void ValidateReportId(string reportId)
-    {
-        if ((reportId.Length != 15 && reportId.Length != 18) ||
-            !reportId.All(character => char.IsLetterOrDigit(character)))
-        {
-            throw new InvalidDataException("salesforce.report_idは15桁または18桁の英数字で指定してください。");
-        }
-    }
-
     private static async Task ValidateOrgConnectionAsync(string sfPath, string targetOrg, int timeoutSeconds, Action<string> writeLog, CancellationToken cancellationToken)
     {
         writeLog(">> Salesforce接続状態を確認します");
@@ -122,32 +109,55 @@ public sealed class SalesforceCliValidationService
         writeLog("[OK] Salesforce接続状態: Connected");
     }
 
-    private static async Task ValidateReportAccessAsync(string sfPath, string targetOrg, string reportId, int timeoutSeconds, Action<string> writeLog, CancellationToken cancellationToken)
+    /// <summary>
+    /// SOQLを実行し、勤怠明細オブジェクトへのアクセス権限を確認します。
+    /// </summary>
+    /// <param name="sfPath">Salesforce CLIの実行ファイルパスです。</param>
+    /// <param name="targetOrg">Salesforceの接続先Orgです。</param>
+    /// <param name="timeoutSeconds">処理の制限時間（秒）です。</param>
+    /// <param name="writeLog">検証状況を出力するログ処理です。</param>
+    /// <param name="cancellationToken">処理のキャンセルトークンです。</param>
+    private static async Task ValidateSoqlAccessAsync(string sfPath, string targetOrg, int timeoutSeconds, Action<string> writeLog, CancellationToken cancellationToken)
     {
-        writeLog(">> Salesforceレポートへのアクセスを確認します");
+        writeLog(">> Salesforce SOQLへのアクセスを確認します");
 
-        var endpoint = $"/services/data/v68.0/analytics/reports/{reportId}?includeDetails=false";
+        var queryPath = Path.Combine(Path.GetTempPath(), $"WorkingTimeChecker_ValidateSOQL_{Guid.NewGuid():N}.soql");
 
-        var result =
-            await RunSalesforceCliAsync(
+        try
+        {
+            await File.WriteAllTextAsync(
+                queryPath,
+                "SELECT Id FROM appsfs__Attendance_Daily_Detail__c LIMIT 1",
+                new UTF8Encoding(false),
+                cancellationToken);
+
+            var result = await RunSalesforceCliAsync(
                 sfPath,
                 [
-                    "api",
-                    "request",
-                    "rest",
-                    endpoint,
-                    "--target-org",
-                    targetOrg,
-                    "--method",
-                    "GET",
-                    "--json",
+                    "data", "query",
+                    "--target-org", targetOrg,
+                    "--file", queryPath,
+                    "--json"
                 ],
                 timeoutSeconds,
                 cancellationToken);
 
-        ValidateCliResponse(result, "Salesforceレポートアクセス確認");
+            ValidateCliResponse(result, "Salesforce SOQLアクセス確認");
 
-        writeLog($"[OK] Salesforceレポートアクセス: {reportId}");
+            using var document = JsonDocument.Parse(result);
+            var root = document.RootElement.GetProperty("result");
+
+            if (!root.TryGetProperty("done", out var done) || done.ValueKind != JsonValueKind.True)
+            {
+                throw new InvalidDataException("Salesforce SOQLの取得結果が不完全です。");
+            }
+
+            writeLog("[OK] Salesforce SOQLアクセス確認完了");
+        }
+        finally
+        {
+            if (File.Exists(queryPath)) File.Delete(queryPath);
+        }
     }
 
     private static async Task<string> RunSalesforceCliAsync(string sfPath, IReadOnlyList<string> arguments, int timeoutSeconds, CancellationToken cancellationToken)
@@ -207,9 +217,14 @@ public sealed class SalesforceCliValidationService
         var standardOutput = await standardOutputTask;
         var standardError = await standardErrorTask;
 
-        if (process.ExitCode != 0 && string.IsNullOrWhiteSpace(standardOutput))
+        if (process.ExitCode != 0)
         {
-            throw new InvalidOperationException($"Salesforce CLIの実行に失敗しました。\n{standardError.Trim()}");
+            throw new InvalidOperationException(
+                "Salesforce CLIの実行に失敗しました。" +
+                Environment.NewLine +
+                $"終了コード: {process.ExitCode}" +
+                Environment.NewLine +
+                standardError.Trim());
         }
 
         return standardOutput;
