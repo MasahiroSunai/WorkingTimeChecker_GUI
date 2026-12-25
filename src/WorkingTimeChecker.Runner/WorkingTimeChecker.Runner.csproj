@@ -6,6 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <BaseOutputPath>..\..\bin\</BaseOutputPath>
+    <Company>PERSOL_CROSS_TECHNOLOGY</Company>
   </PropertyGroup>
 
 </Project>

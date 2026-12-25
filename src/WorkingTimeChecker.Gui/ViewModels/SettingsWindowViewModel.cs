@@ -18,13 +18,11 @@ namespace WorkingTimeChecker.Gui.ViewModels;
 public partial class SettingsWindowViewModel : ObservableObject
 {
     private const string DryRunKey = "system.dry_run";
-    private static readonly Regex SettingLinePattern = new(
-        @"^(?<indent>\s*)(?<key>[^:#]+):(?<rest>.*)$",
-        RegexOptions.Compiled);
+
+    private static readonly Regex SettingLinePattern = new(@"^(?<indent>\s*)(?<key>[^:#]+):(?<rest>.*)$", RegexOptions.Compiled);
 
     private static readonly HashSet<string> BooleanKeys = new(StringComparer.Ordinal)
     {
-        "system.send_mail",
     };
 
     private static readonly HashSet<string> IntegerKeys = new(StringComparer.Ordinal)
@@ -39,7 +37,6 @@ public partial class SettingsWindowViewModel : ObservableObject
         ["system.toAddress"] = "メール送信先",
         ["system.target_month"] = "対象年月",
         ["system.dry_run"] = "実行モード",
-        ["system.send_mail"] = "メール送信",
         ["confluence.dndev.url"] = "dndev URL",
         ["confluence.dndev.download_page_id"] = "dndev 取得ページID",
         ["confluence.dndev.upload_page_id"] = "dndev 更新ページID",
@@ -49,7 +46,6 @@ public partial class SettingsWindowViewModel : ObservableObject
         ["confluence.geniie.upload_page_id"] = "geniie 更新ページID",
         ["salesforce.target_org"] = "Salesforce接続先エイリアス",
         ["salesforce.instance_url"] = "SalesforceログインURL",
-        ["salesforce.report_id"] = "SalesforceレポートID",
         ["salesforce.timeout_seconds"] = "Salesforceタイムアウト秒",
         ["paths.workload_download_dir"] = "工数表ダウンロード先",
         ["paths.workload_aggregate_file"] = "工数集計ファイル",
@@ -170,7 +166,6 @@ public partial class SettingsWindowViewModel : ObservableObject
         }
 
         IsSalesforceOperationRunning = true;
-
         SalesforceStatusText = "接続を確認しています...";
 
         try
@@ -179,10 +174,10 @@ public partial class SettingsWindowViewModel : ObservableObject
                 await RunSalesforceCliAsync(
                     [
                         "org",
-                    "display",
-                    "--target-org",
-                    targetOrg,
-                    "--json",
+                        "display",
+                        "--target-org",
+                        targetOrg,
+                        "--json",
                     ]);
 
             SalesforceStatusText = "接続済み";
@@ -285,9 +280,7 @@ public partial class SettingsWindowViewModel : ObservableObject
             SettingsSaved = true;
 
             MessageText = $"設定を保存しました。バックアップ: {Path.GetFileName(backupPath)}";
-            _dialogService.ShowInformation(
-                $"config.yamlを保存しました。{Environment.NewLine}{Environment.NewLine}バックアップ:{Environment.NewLine}{backupPath}",
-                "保存完了");
+            _dialogService.ShowInformation($"config.yamlを保存しました。{Environment.NewLine}{Environment.NewLine}バックアップ:{Environment.NewLine}{backupPath}", "保存完了");
         }
         catch (Exception ex)
         {
@@ -350,11 +343,7 @@ public partial class SettingsWindowViewModel : ObservableObject
 
         if (process.ExitCode != 0)
         {
-            throw new InvalidOperationException(
-                string.IsNullOrWhiteSpace(
-                    standardError)
-                    ? standardOutput
-                    : standardError);
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(standardError) ? standardOutput : standardError);
         }
 
         return standardOutput;
@@ -365,21 +354,8 @@ public partial class SettingsWindowViewModel : ObservableObject
         var candidates =
             new[]
             {
-            Path.Combine(
-                Environment.GetFolderPath(
-                    Environment.SpecialFolder
-                        .ProgramFiles),
-                "sf",
-                "bin",
-                "sf.cmd"),
-
-            Path.Combine(
-                Environment.GetFolderPath(
-                    Environment.SpecialFolder
-                        .LocalApplicationData),
-                "sf",
-                "bin",
-                "sf.cmd"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "sf", "bin", "sf.cmd"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "sf", "bin", "sf.cmd"),
             };
 
         var existingPath = candidates.FirstOrDefault(File.Exists);
@@ -388,11 +364,7 @@ public partial class SettingsWindowViewModel : ObservableObject
             return existingPath;
         }
 
-        throw new FileNotFoundException(
-            "Salesforce CLIが見つかりません。" +
-            Environment.NewLine +
-            "Salesforce CLIをインストールしてから" +
-            "再実行してください。");
+        throw new FileNotFoundException("Salesforce CLIが見つかりません。\nSalesforce CLIをインストールしてから再実行してください。");
     }
 
     private void LoadSettings()
@@ -413,15 +385,9 @@ public partial class SettingsWindowViewModel : ObservableObject
         {
             var displayName = DisplayLabels.TryGetValue(key, out var label) ? label : key;
             var editorType =
-                string.Equals(
-                    key,
-                    DryRunKey,
-                    StringComparison.Ordinal)
-                    ? SettingEditorType.ExecutionMode
-                    : BooleanKeys.Contains(key)
-                        ? SettingEditorType.Boolean
-                        : IntegerKeys.Contains(key)
-                            ? SettingEditorType.Integer
+                string.Equals(key, DryRunKey, StringComparison.Ordinal) ? SettingEditorType.ExecutionMode
+                    : BooleanKeys.Contains(key) ? SettingEditorType.Boolean
+                        : IntegerKeys.Contains(key) ? SettingEditorType.Integer
                             : SettingEditorType.Text;
 
             var item = new SettingItemViewModel(key, displayName, value, editorType);
@@ -456,9 +422,7 @@ public partial class SettingsWindowViewModel : ObservableObject
             timeoutSeconds < 10 ||
             timeoutSeconds > 600)
         {
-            throw new InvalidDataException(
-                "Salesforceタイムアウト秒は" +
-                "10～600の整数で入力してください。");
+            throw new InvalidDataException("Salesforceタイムアウト秒は10～600の整数で入力してください。");
         }
 
         var targetMonth = targetMonthItem.StringValue.Trim();
@@ -504,7 +468,8 @@ public partial class SettingsWindowViewModel : ObservableObject
         {
             var line = result[index];
             var match = SettingLinePattern.Match(line);
-            if (!match.Success) continue;
+            if (!match.Success)
+                continue;
 
             var indentText = match.Groups["indent"].Value;
             var level = indentText.Length / 2;
@@ -525,7 +490,7 @@ public partial class SettingsWindowViewModel : ObservableObject
 
             if (_itemMap.TryGetValue(fullKey, out var item))
             {
-                result[index] = indentText + key + ": " + item.GetFormattedYamlValue();
+                result[index] = $"{indentText}{key}: {item.GetFormattedYamlValue()}";
             }
         }
 
@@ -570,14 +535,16 @@ public partial class SettingsWindowViewModel : ObservableObject
 
     private static string RemoveInlineComment(string value)
     {
-        if (value.StartsWith('"') || value.StartsWith('\'')) return value;
+        if (value.StartsWith('"') || value.StartsWith('\''))
+            return value;
         var idx = value.IndexOf(" #", StringComparison.Ordinal);
         return idx >= 0 ? value[..idx].TrimEnd() : value;
     }
 
     private static string RemoveMatchingQuotes(string value)
     {
-        if (value.Length < 2) return value;
+        if (value.Length < 2)
+            return value;
         if ((value[0] == '\'' && value[^1] == '\'') || (value[0] == '"' && value[^1] == '"'))
         {
             var unquoted = value[1..^1];
@@ -588,7 +555,8 @@ public partial class SettingsWindowViewModel : ObservableObject
 
     private static void DeleteTemporaryFile(string? path)
     {
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            return;
         try { File.Delete(path); } catch { }
     }
 }

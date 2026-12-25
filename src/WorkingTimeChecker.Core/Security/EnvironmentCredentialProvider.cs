@@ -20,19 +20,14 @@ public sealed class EnvironmentCredentialProvider
     /// 認証情報プロバイダーを作成します。
     /// </summary>
     public EnvironmentCredentialProvider()
-        : this(
-            new WindowsCredentialService())
+        : this(new WindowsCredentialService())
     {
     }
 
-    internal EnvironmentCredentialProvider(
-        WindowsCredentialService credentialService)
+    internal EnvironmentCredentialProvider(WindowsCredentialService credentialService)
     {
-        ArgumentNullException.ThrowIfNull(
-            credentialService);
-
-        _credentialService =
-            credentialService;
+        ArgumentNullException.ThrowIfNull(credentialService);
+        _credentialService = credentialService;
     }
 
     /// <summary>
@@ -55,27 +50,16 @@ public sealed class EnvironmentCredentialProvider
     /// </returns>
     public IReadOnlyList<string> GetMissingNames()
     {
-        var missingNames =
-            new List<string>();
+        var missingNames = new List<string>();
 
-        foreach (var environmentVariableName in
-                 CredentialNames
-                     .RequiredEnvironmentVariableNames)
+        foreach (var environmentVariableName in CredentialNames.RequiredEnvironmentVariableNames)
         {
-            var targetName =
-                CredentialNames.GetTargetName(
-                    environmentVariableName);
+            var targetName = CredentialNames.GetTargetName(environmentVariableName);
+            var credential = WindowsCredentialService.Get(targetName);
 
-            var credential =
-                _credentialService.Get(
-                    targetName);
-
-            if (credential is null ||
-                string.IsNullOrEmpty(
-                    credential.Secret))
+            if (credential is null || string.IsNullOrEmpty(credential.Secret))
             {
-                missingNames.Add(
-                    environmentVariableName);
+                missingNames.Add(environmentVariableName);
             }
         }
 
@@ -93,43 +77,23 @@ public sealed class EnvironmentCredentialProvider
     /// </exception>
     public int LoadIntoCurrentProcess()
     {
-        var missingNames =
-            GetMissingNames();
+        var missingNames = GetMissingNames();
 
         if (missingNames.Count > 0)
         {
             throw new InvalidOperationException(
-                "Windows資格情報マネージャーに" +
-                "必要な認証情報が登録されていません。" +
+                "Windows資格情報マネージャーに必要な認証情報が登録されていません。" +
                 Environment.NewLine +
-                "不足項目: " +
-                string.Join(
-                    ", ",
-                    missingNames));
+                $"不足項目: {string.Join(", ", missingNames)}");
         }
 
         var loadedCount = 0;
 
-        foreach (var environmentVariableName in
-                 CredentialNames
-                     .RequiredEnvironmentVariableNames)
+        foreach (var environmentVariableName in CredentialNames.RequiredEnvironmentVariableNames)
         {
-            var targetName =
-                CredentialNames.GetTargetName(
-                    environmentVariableName);
-
-            var credential =
-                _credentialService.Get(
-                    targetName)
-                ?? throw new InvalidOperationException(
-                    "資格情報を取得できません: " +
-                    environmentVariableName);
-
-            Environment.SetEnvironmentVariable(
-                environmentVariableName,
-                credential.Secret,
-                EnvironmentVariableTarget.Process);
-
+            var targetName = CredentialNames.GetTargetName(environmentVariableName);
+            var credential = WindowsCredentialService.Get(targetName) ?? throw new InvalidOperationException($"資格情報を取得できません: {environmentVariableName}");
+            Environment.SetEnvironmentVariable(environmentVariableName, credential.Secret, EnvironmentVariableTarget.Process);
             loadedCount++;
         }
 

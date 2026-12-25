@@ -49,18 +49,13 @@ public partial class CredentialSettingsWindow : Window
     {
         LoadRegisteredUserIds();
         RefreshStatus();
-
-        MessageText.Text =
-            "パスワード、認証トークンは表示しません。" +
-            "変更する項目だけ入力してください。";
+        MessageText.Text = "パスワード、認証トークンは表示しません。変更する項目だけ入力してください。";
     }
 
     private void OnRefreshRequested()
     {
         LoadRegisteredUserIds();
-
         RefreshStatus();
-
         MessageText.Text = "登録状態を更新しました。";
     }
 
@@ -68,49 +63,19 @@ public partial class CredentialSettingsWindow : Window
     {
         try
         {
-            var savedNames =
-                new List<string>();
+            var savedNames = new List<string>();
 
-            SaveIfEntered(
-                "DNDEV_AWS_ID",
-                _viewModel.DnDevId,
-                savedNames);
-
-            SaveIfEntered(
-                "DNDEV_AWS_PASSWORD",
-                DnDevPasswordBox.Password,
-                savedNames);
-
-            SaveIfEntered(
-                "GENIIE_ID",
-                _viewModel.GeniieId,
-                savedNames);
-
-            SaveIfEntered(
-                "GENIIE_PASSWORD",
-                GeniiePasswordBox.Password,
-                savedNames);
-
-            SaveIfEntered(
-                "ROCKETCHAT_USER_ID",
-                _viewModel.RocketChatUserId,
-                savedNames);
-
-            SaveIfEntered(
-                "ROCKETCHAT_TOKEN",
-                RocketChatTokenBox.Password,
-                savedNames);
+            SaveIfEntered("DNDEV_AWS_ID", _viewModel.DnDevId, savedNames);
+            SaveIfEntered("DNDEV_AWS_PASSWORD", DnDevPasswordBox.Password, savedNames);
+            SaveIfEntered("GENIIE_ID", _viewModel.GeniieId, savedNames);
+            SaveIfEntered("GENIIE_PASSWORD", GeniiePasswordBox.Password, savedNames);
+            SaveIfEntered("ROCKETCHAT_USER_ID", _viewModel.RocketChatUserId, savedNames);
+            SaveIfEntered("ROCKETCHAT_TOKEN", RocketChatTokenBox.Password, savedNames);
 
             if (savedNames.Count == 0)
             {
-                MessageBox.Show(
-                    this,
-                    "変更する項目を1つ以上入力してください。" +
-                    Environment.NewLine +
-                    "空欄の項目は既存値を変更しません。",
-                    "入力なし",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                MessageBox.Show(this, "変更する項目を1つ以上入力してください。\n空欄の項目は既存値を変更しません。",
+                    "入力なし", MessageBoxButton.OK, MessageBoxImage.Information);
 
                 return;
             }
@@ -119,68 +84,35 @@ public partial class CredentialSettingsWindow : Window
             LoadRegisteredUserIds();
             RefreshStatus();
 
-            MessageText.Text =
-                $"{savedNames.Count}項目を保存しました。";
+            MessageText.Text = $"{savedNames.Count}項目を保存しました。";
 
-            MessageBox.Show(
-                this,
-                $"{savedNames.Count}項目を" +
-                "Windows資格情報マネージャーへ保存しました。",
-                "保存完了",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            MessageBox.Show(this, $"{savedNames.Count}項目をWindows資格情報マネージャーへ保存しました。",
+                "保存完了", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception exception)
         {
-            MessageText.Text =
-                "保存に失敗しました。";
-
-            MessageBox.Show(
-                this,
-                exception.Message,
-                "認証情報の保存エラー",
-                MessageBoxButton.OK,
-                MessageBoxImage.Error);
+            MessageText.Text = "保存に失敗しました。";
+            MessageBox.Show(this, exception.Message, "認証情報の保存エラー", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
-    private void SaveIfEntered(
-        string environmentVariableName,
-        string? value,
-        ICollection<string> savedNames)
+    private void SaveIfEntered(string environmentVariableName, string? value, ICollection<string> savedNames)
     {
-        if (string.IsNullOrWhiteSpace(
-                value))
+        if (string.IsNullOrWhiteSpace(value))
         {
             return;
         }
 
-        var targetName =
-            CredentialNames.GetTargetName(
-                environmentVariableName);
+        var targetName = CredentialNames.GetTargetName(environmentVariableName);
+        _credentialService.Save(targetName, CredentialUserName, value);
+        var savedCredential = WindowsCredentialService.Get(targetName);
 
-        _credentialService.Save(
-            targetName,
-            CredentialUserName,
-            value);
-
-        var savedCredential =
-            _credentialService.Get(
-                targetName);
-
-        if (savedCredential is null ||
-            !string.Equals(
-                savedCredential.Secret,
-                value,
-                StringComparison.Ordinal))
+        if (savedCredential is null || !string.Equals(savedCredential.Secret, value, StringComparison.Ordinal))
         {
-            throw new InvalidOperationException(
-                "保存した認証情報を確認できません: " +
-                environmentVariableName);
+            throw new InvalidOperationException($"保存した認証情報を確認できません: {environmentVariableName}");
         }
 
-        savedNames.Add(
-            environmentVariableName);
+        savedNames.Add(environmentVariableName);
     }
 
     /// <summary>
@@ -201,7 +133,7 @@ public partial class CredentialSettingsWindow : Window
     private string GetRegisteredValue(string environmentVariableName)
     {
         var targetName = CredentialNames.GetTargetName(environmentVariableName);
-        var credential = _credentialService.Get(targetName);
+        var credential = WindowsCredentialService.Get(targetName);
 
         return credential?.Secret ?? string.Empty;
     }
@@ -212,117 +144,51 @@ public partial class CredentialSettingsWindow : Window
     /// </summary>
     private void RefreshSecretMaskStatus()
     {
-        UpdateSecretMaskStatus(
-            DnDevPasswordStatusText,
-            "DNDEV_AWS_PASSWORD");
-
-        UpdateSecretMaskStatus(
-            GeniiePasswordStatusText,
-            "GENIIE_PASSWORD");
-
-        UpdateSecretMaskStatus(
-            RocketChatTokenStatusText,
-            "ROCKETCHAT_TOKEN");
+        UpdateSecretMaskStatus(DnDevPasswordStatusText, "DNDEV_AWS_PASSWORD");
+        UpdateSecretMaskStatus(GeniiePasswordStatusText, "GENIIE_PASSWORD");
+        UpdateSecretMaskStatus(RocketChatTokenStatusText, "ROCKETCHAT_TOKEN");
     }
 
     /// <summary>
     /// 指定した秘密情報が登録済みの場合だけ
     /// 固定長のマスクを表示します。
     /// </summary>
-    private void UpdateSecretMaskStatus(
-        TextBlock statusText,
-        string environmentVariableName)
+    private void UpdateSecretMaskStatus(TextBlock statusText, string environmentVariableName)
     {
-        var targetName =
-            CredentialNames.GetTargetName(
-                environmentVariableName);
-
-        var credential =
-            _credentialService.Get(
-                targetName);
-
-        statusText.Visibility =
-            credential is not null &&
-            !string.IsNullOrEmpty(
-                credential.Secret)
-                ? Visibility.Visible
-                : Visibility.Collapsed;
+        var targetName = CredentialNames.GetTargetName(environmentVariableName);
+        var credential = WindowsCredentialService.Get(targetName);
+        statusText.Visibility = credential is not null && !string.IsNullOrEmpty(credential.Secret) ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void RefreshStatus()
     {
         RefreshSecretMaskStatus();
-
-        UpdateGroupStatus(
-            ConfluenceStatusText,
-            ConfluenceNames);
-
-        UpdateGroupStatus(
-            RocketChatStatusText,
-            RocketChatNames);
+        UpdateGroupStatus(ConfluenceStatusText, ConfluenceNames);
+        UpdateGroupStatus(RocketChatStatusText, RocketChatNames);
     }
 
-    private void UpdateGroupStatus(
-        TextBlock statusText,
-        IReadOnlyCollection<string> names)
+    private void UpdateGroupStatus(TextBlock statusText, IReadOnlyCollection<string> names)
     {
-        var registeredCount =
-            names.Count(
-                IsRegistered);
-
+        var registeredCount = names.Count(IsRegistered);
         if (registeredCount == names.Count)
         {
-            statusText.Text =
-                $"登録済み（{registeredCount}/{names.Count}）";
-
-            statusText.Foreground =
-                new SolidColorBrush(
-                    Color.FromRgb(
-                        10,
-                        120,
-                        65));
+            statusText.Text = $"登録済み（{registeredCount}/{names.Count}）";
+            statusText.Foreground = new SolidColorBrush(Color.FromRgb(10, 120, 65));
 
             return;
         }
 
-        var missingNames =
-            names
-                .Where(
-                    name =>
-                        !IsRegistered(name))
-                .ToArray();
-
-        statusText.Text =
-            $"未登録あり（{registeredCount}/{names.Count}）" +
-            Environment.NewLine +
-            "不足: " +
-            string.Join(
-                ", ",
-                missingNames);
-
-        statusText.Foreground =
-            new SolidColorBrush(
-                Color.FromRgb(
-                    180,
-                    45,
-                    45));
+        var missingNames = names.Where(name => !IsRegistered(name)).ToArray();
+        statusText.Text = $"未登録あり（{registeredCount}/{names.Count}）\n不足: {string.Join(", ", missingNames)}";
+        statusText.Foreground = new SolidColorBrush(Color.FromRgb(180, 45, 45));
     }
 
-    private bool IsRegistered(
-        string environmentVariableName)
+    private bool IsRegistered(string environmentVariableName)
     {
-        var targetName =
-            CredentialNames.GetTargetName(
-                environmentVariableName);
+        var targetName = CredentialNames.GetTargetName(environmentVariableName);
+        var credential = WindowsCredentialService.Get(targetName);
 
-        var credential =
-            _credentialService.Get(
-                targetName);
-
-        return
-            credential is not null &&
-            !string.IsNullOrEmpty(
-                credential.Secret);
+        return credential is not null && !string.IsNullOrEmpty(credential.Secret);
     }
 
     /// <summary>

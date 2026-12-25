@@ -32,6 +32,10 @@ $sourceDefaultConfigPath = Join-Path `
     $sourceApplicationDirectory `
     "Defaults\config.example.yaml"
 
+$sourceDefaultSoqlPath = Join-Path `
+    $sourceApplicationDirectory `
+    "Defaults\salesforce-soql.example.yaml"
+
 $applicationDataDirectory = Join-Path `
     $env:LOCALAPPDATA `
     "PERSOL_CROSS_TECHNOLOGY\WorkingTimeChecker"
@@ -79,6 +83,10 @@ $installedRunnerPath = Join-Path `
 $installedConfigPath = Join-Path `
     $configDirectory `
     "config.yaml"
+
+$installedSoqlExamplePath = Join-Path `
+    $configDirectory `
+    "salesforce-soql.example.yaml"
 
 $legacyPythonDirectory = Join-Path `
     $runtimeDirectory `
@@ -249,6 +257,10 @@ Assert-FileExists `
     -Path $sourceDefaultConfigPath `
     -DisplayName "config.example.yaml"
 
+Assert-FileExists `
+    -Path $sourceDefaultSoqlPath `
+    -DisplayName "salesforce-soql.example.yaml"
+
 Get-Process `
     -Name "WorkingTimeChecker.Gui",
           "WorkingTimeChecker.Cli",
@@ -353,6 +365,13 @@ if (-not (Test-Path -LiteralPath $installedConfigPath)) {
 else {
     Write-Host "[OK] 既存のconfig.yamlを維持しました"
 }
+
+Copy-Item `
+    -LiteralPath $sourceDefaultSoqlPath `
+    -Destination $installedSoqlExamplePath `
+    -Force
+
+Write-Host "[OK] salesforce-soql.example.yamlを配置しました"
 
 Assert-FileExists `
     -Path $installedGuiPath `

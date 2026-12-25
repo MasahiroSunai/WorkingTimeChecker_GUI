@@ -29,19 +29,8 @@ public sealed class AppLogger : IDisposable
     public AppLogger(string logDirectory)
     {
         Directory.CreateDirectory(logDirectory);
-
-        LogFilePath = Path.Combine(
-            logDirectory,
-            $"WorkingTimeChecker_{DateTime.Now:yyyyMMdd}.log"
-        );
-
-        _writer = new StreamWriter(
-            LogFilePath,
-            append: true,
-            new UTF8Encoding(
-                encoderShouldEmitUTF8Identifier: true
-            )
-        )
+        LogFilePath = Path.Combine(logDirectory, $"WorkingTimeChecker_{DateTime.Now:yyyyMMdd}.log");
+        _writer = new StreamWriter(LogFilePath, append: true, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true))
         {
             AutoFlush = true
         };
@@ -53,8 +42,7 @@ public sealed class AppLogger : IDisposable
     /// <param name="message">出力するメッセージです。</param>
     public void WriteLine(string message)
     {
-        var logLine =
-            $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {message}";
+        var logLine = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {message}";
 
         lock (_lockObject)
         {
@@ -69,8 +57,7 @@ public sealed class AppLogger : IDisposable
     /// <param name="message">エラーとして出力するメッセージです。</param>
     public void WriteError(string message)
     {
-        var logLine =
-            $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {message}";
+        var logLine = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {message}";
 
         lock (_lockObject)
         {

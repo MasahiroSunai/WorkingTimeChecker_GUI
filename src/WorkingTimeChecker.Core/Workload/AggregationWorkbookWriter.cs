@@ -10,30 +10,6 @@ namespace WorkingTimeChecker.Core.Workload;
 /// </summary>
 public sealed class AggregationWorkbookWriter
 {
-    /// <summary>工数明細を書き込むシート名です。</summary>
-    private const string WorkSheetName = "工数一覧表";
-
-    /// <summary>残業・社内工数を書き込むシート名です。</summary>
-    private const string OvertimeSheetName = "残業・社内工数時間";
-
-    /// <summary>工数一覧表のデータ開始行です。</summary>
-    private const uint WorkStartRow = 7;
-
-    /// <summary>工数一覧表へ書き込む最初の列番号（B列）です。</summary>
-    private const int WorkFirstColumn = 2;
-
-    /// <summary>工数一覧表へ書き込む最後の列番号（AR列）です。</summary>
-    private const int WorkLastColumn = 44;
-
-    /// <summary>残業・社内工数のデータ開始行です。</summary>
-    private const uint OvertimeStartRow = 3;
-
-    /// <summary>残業・社内工数の最初の列番号（B列）です。</summary>
-    private const int OvertimeFirstColumn = 2;
-
-    /// <summary>残業・社内工数の最後の列番号（F列）です。</summary>
-    private const int OvertimeLastColumn = 6;
-
     /// <summary>
     /// 元の集計ブックを出力先へコピーし、
     /// 工数一覧表と残業・社内工数時間シートを更新します。
@@ -63,481 +39,174 @@ public sealed class AggregationWorkbookWriter
     /// <exception cref="InvalidOperationException">
     /// コピー元と出力先が同じ、またはWorkbookPartや対象シートがない場合に発生します。
     /// </exception>
-    public void Write(
-        string sourceWorkbookPath,
-        string destinationWorkbookPath,
-        WorkloadAggregationData data)
+    public void Write(string sourceWorkbookPath, string destinationWorkbookPath, WorkloadAggregationData data)
     {
-        ValidateArguments(
-            sourceWorkbookPath,
-            destinationWorkbookPath,
-            data
-        );
+        ValidateArguments(sourceWorkbookPath, destinationWorkbookPath, data);
 
-        var destinationDirectory =
-            Path.GetDirectoryName(
-                destinationWorkbookPath
-            );
+        var destinationDirectory = Path.GetDirectoryName(destinationWorkbookPath);
 
-        if (!string.IsNullOrWhiteSpace(
-                destinationDirectory))
+        if (!string.IsNullOrWhiteSpace(destinationDirectory))
         {
-            Directory.CreateDirectory(
-                destinationDirectory
-            );
+            Directory.CreateDirectory(destinationDirectory);
         }
 
-        File.Copy(
-            sourceWorkbookPath,
-            destinationWorkbookPath,
-            overwrite: true
-        );
+        File.Copy(sourceWorkbookPath, destinationWorkbookPath, overwrite: true);
+        using var document = SpreadsheetDocument.Open(destinationWorkbookPath, isEditable: true);
 
-        using var document =
-            SpreadsheetDocument.Open(
-                destinationWorkbookPath,
-                isEditable: true
-            );
+        var workbookPart = document.WorkbookPart ?? throw new InvalidOperationException("集計ブックのWorkbookPartがありません。");
 
-        var workbookPart =
-            document.WorkbookPart
-            ?? throw new InvalidOperationException(
-                "集計ブックのWorkbookPartがありません。"
-            );
+        var workWorksheetPart = ExcelCellReader.GetWorksheetPart(workbookPart, ExcelLayouts.WorkList.SheetName);
+        var overtimeWorksheetPart = ExcelCellReader.GetWorksheetPart(workbookPart, ExcelLayouts.Overtime.SheetName);
 
-        var workWorksheetPart =
-            ExcelCellReader.GetWorksheetPart(
-                workbookPart,
-                WorkSheetName
-            );
-
-        var overtimeWorksheetPart =
-            ExcelCellReader.GetWorksheetPart(
-                workbookPart,
-                OvertimeSheetName
-            );
-
-        WriteWorkSheet(
-            workWorksheetPart,
-            data
-        );
-
-        WriteOvertimeSheet(
-            overtimeWorksheetPart,
-            data
-        );
-
-        SetFullCalculationOnOpen(
-            workbookPart
-        );
+        WriteWorkSheet(workWorksheetPart, data);
+        WriteOvertimeSheet(overtimeWorksheetPart, data);
+        SetFullCalculationOnOpen(workbookPart);
 
         workWorksheetPart.Worksheet?.Save();
         overtimeWorksheetPart.Worksheet?.Save();
         workbookPart.Workbook?.Save();
     }
 
-    private static void ValidateArguments(
-        string sourceWorkbookPath,
-        string destinationWorkbookPath,
-        WorkloadAggregationData data)
+    private static void ValidateArguments(string sourceWorkbookPath, string destinationWorkbookPath, WorkloadAggregationData data)
     {
-        if (string.IsNullOrWhiteSpace(
-                sourceWorkbookPath))
+        if (string.IsNullOrWhiteSpace(sourceWorkbookPath))
         {
-            throw new ArgumentException(
-                "コピー元の集計ブックが未指定です。",
-                nameof(sourceWorkbookPath)
-            );
+            throw new ArgumentException("コピー元の集計ブックが未指定です。", nameof(sourceWorkbookPath));
         }
 
         if (!File.Exists(sourceWorkbookPath))
         {
-            throw new FileNotFoundException(
-                "コピー元の集計ブックが見つかりません。",
-                sourceWorkbookPath
-            );
+            throw new FileNotFoundException("コピー元の集計ブックが見つかりません。", sourceWorkbookPath);
         }
 
-        if (string.IsNullOrWhiteSpace(
-                destinationWorkbookPath))
+        if (string.IsNullOrWhiteSpace(destinationWorkbookPath))
         {
-            throw new ArgumentException(
-                "出力先の集計ブックが未指定です。",
-                nameof(destinationWorkbookPath)
-            );
+            throw new ArgumentException("出力先の集計ブックが未指定です。", nameof(destinationWorkbookPath));
         }
 
         ArgumentNullException.ThrowIfNull(data);
 
-        var sourceFullPath =
-            Path.GetFullPath(
-                sourceWorkbookPath
-            );
+        var sourceFullPath = Path.GetFullPath(sourceWorkbookPath);
+        var destinationFullPath = Path.GetFullPath(destinationWorkbookPath);
 
-        var destinationFullPath =
-            Path.GetFullPath(
-                destinationWorkbookPath
-            );
-
-        if (string.Equals(
-                sourceFullPath,
-                destinationFullPath,
-                StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(sourceFullPath, destinationFullPath, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException(
-                "コピー元と出力先には別のファイルを指定してください。"
-            );
+            throw new InvalidOperationException("コピー元と出力先には別のファイルを指定してください。");
         }
     }
 
-    private static void WriteWorkSheet(
-        WorksheetPart worksheetPart,
-        WorkloadAggregationData data)
+    private static void WriteWorkSheet(WorksheetPart worksheetPart, WorkloadAggregationData data)
     {
-        var existingLastRow =
-            FindLastUsedRow(
-                worksheetPart,
-                WorkStartRow,
-                WorkFirstColumn
-            );
+        var existingLastRow = FindLastUsedRow(worksheetPart, ExcelLayouts.WorkList.FirstDataRow, ExcelLayouts.WorkList.EmployeeNumberColumn);
+        var outputLastRow = data.WorkRows.Count == 0 ? ExcelLayouts.WorkList.FirstDataRow : ExcelLayouts.WorkList.FirstDataRow + checked((uint)data.WorkRows.Count) - 1;
+        var clearLastRow = Math.Max(existingLastRow, outputLastRow);
+        var outputComments = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        var outputLastRow =
-            data.WorkRows.Count == 0
-                ? WorkStartRow
-                : WorkStartRow +
-                  checked(
-                      (uint)data.WorkRows.Count
-                  ) -
-                  1;
+        ExcelCellWriter.ClearRangeValues(worksheetPart, ExcelLayouts.WorkList.FirstDataRow, clearLastRow, ExcelLayouts.WorkList.EmployeeNumberColumn, ExcelLayouts.WorkList.LastDataColumn);
 
-        var clearLastRow =
-            Math.Max(
-                existingLastRow,
-                outputLastRow
-            );
-
-        ExcelCellWriter.ClearRangeValues(
-            worksheetPart,
-            WorkStartRow,
-            clearLastRow,
-            WorkFirstColumn,
-            WorkLastColumn
-        );
-
-        for (var index = 0;
-             index < data.WorkRows.Count;
-             index++)
+        for (var index = 0; index < data.WorkRows.Count; index++)
         {
-            var destinationRow =
-                WorkStartRow +
-                checked((uint)index);
+            var destinationRow = ExcelLayouts.WorkList.FirstDataRow + checked((uint)index);
+            var workRow = data.WorkRows[index];
 
-            if (destinationRow != WorkStartRow)
+            WriteEmployeeNumber(worksheetPart, destinationRow, workRow.EmployeeNumber);
+
+            ExcelCellWriter.WriteText(worksheetPart, destinationRow, ExcelLayouts.WorkList.EmployeeNameColumn, workRow.FullName);
+
+            foreach (var item in workRow.Comments)
             {
-                ExcelCellWriter.CopyRowStyles(
-                    worksheetPart,
-                    WorkStartRow,
-                    destinationRow,
-                    WorkFirstColumn,
-                    WorkLastColumn
-                );
+                var destinationReference = $"{ExcelCellReader.GetColumnName(item.Key)}{destinationRow}";
+                outputComments[destinationReference] = item.Value;
             }
-
-            var workRow =
-                data.WorkRows[index];
-
-            WriteEmployeeNumber(
-                worksheetPart,
-                destinationRow,
-                workRow.EmployeeNumber
-            );
-
-            ExcelCellWriter.WriteText(
-                worksheetPart,
-                destinationRow,
-                3,
-                workRow.FullName,
-                ExcelCellWriter.GetStyleIndex(
-                    worksheetPart,
-                    WorkStartRow,
-                    3
-                )
-            );
 
             // 個人工数表のB～APを
             // 集計表のD～ARへ転記します。
-            for (var sourceIndex = 0;
-                 sourceIndex <
-                     workRow.TypedSourceValues.Count;
-                 sourceIndex++)
+            for (var sourceIndex = 0; sourceIndex < workRow.TypedSourceValues.Count; sourceIndex++)
             {
-                var destinationColumn =
-                    sourceIndex + 4;
-
-                var styleIndex =
-                    ExcelCellWriter.GetStyleIndex(
-                        worksheetPart,
-                        WorkStartRow,
-                        destinationColumn
-                    );
-
-                ExcelCellWriter.WriteValue(
-                    worksheetPart,
-                    destinationRow,
-                    destinationColumn,
-                    workRow.TypedSourceValues[
-                        sourceIndex
-                    ],
-                    styleIndex
-                );
+                var destinationColumn = sourceIndex + ExcelLayouts.WorkList.FirstDataColumn;
+                ExcelCellWriter.WriteValue(worksheetPart, destinationRow, destinationColumn, workRow.TypedSourceValues[sourceIndex]);
             }
 
             // VBAと同じく、J列とK列は
             // 個人工数表の次行の値で上書きします。
-            ExcelCellWriter.WriteText(
-                worksheetPart,
-                destinationRow,
-                10,
-                workRow.TaskName,
-                ExcelCellWriter.GetStyleIndex(
-                    worksheetPart,
-                    WorkStartRow,
-                    10
-                )
-            );
-
-            ExcelCellWriter.WriteText(
-                worksheetPart,
-                destinationRow,
-                11,
-                workRow.Note,
-                ExcelCellWriter.GetStyleIndex(
-                    worksheetPart,
-                    WorkStartRow,
-                    11
-                )
-            );
+            ExcelCellWriter.WriteText(worksheetPart, destinationRow, ExcelLayouts.WorkList.TaskColumn, workRow.TaskName);
+            ExcelCellWriter.WriteText(worksheetPart, destinationRow, ExcelLayouts.WorkList.NoteColumn, workRow.Note);
         }
 
-        // 更新日時はVBAと同じG2へ記録します。
-        var updateTimeStyle =
-            ExcelCellWriter.GetStyleIndex(
-                worksheetPart,
-                2,
-                7
-            );
+        ExcelCellCommentHelper.ReplaceComments(
+            worksheetPart, ExcelLayouts.WorkList.FirstDataRow, clearLastRow,
+            ExcelLayouts.WorkList.FirstDataColumn, ExcelLayouts.WorkList.LastDataColumn, outputComments);
 
-        ExcelCellWriter.WriteNumber(
-            worksheetPart,
-            2,
-            7,
-            DateTime.Now.ToOADate(),
-            updateTimeStyle
-        );
+        // 更新日時はVBAと同じG2へ記録します。
+        ExcelCellWriter.WriteNumber(worksheetPart, ExcelLayouts.WorkList.UpdateTimeRow, ExcelLayouts.WorkList.UpdateTimeColumn, DateTime.Now.ToOADate());
     }
 
-    private static void WriteOvertimeSheet(
-        WorksheetPart worksheetPart,
-        WorkloadAggregationData data)
+    private static void WriteOvertimeSheet(WorksheetPart worksheetPart, WorkloadAggregationData data)
     {
-        var existingLastRow =
-            FindLastUsedRow(
-                worksheetPart,
-                OvertimeStartRow,
-                OvertimeFirstColumn
-            );
-
-        var outputLastRow =
-            data.OvertimeRows.Count == 0
-                ? OvertimeStartRow
-                : OvertimeStartRow +
-                  checked(
-                      (uint)data.OvertimeRows.Count
-                  ) -
-                  1;
-
-        var clearLastRow =
-            Math.Max(
-                existingLastRow,
-                outputLastRow
-            );
+        var existingLastRow = FindLastUsedRow(worksheetPart, ExcelLayouts.Overtime.FirstDataRow, ExcelLayouts.Overtime.FirstDataColumn);
+        var outputLastRow = data.OvertimeRows.Count == 0 ? ExcelLayouts.Overtime.FirstDataRow : ExcelLayouts.Overtime.FirstDataRow + checked((uint)data.OvertimeRows.Count) - 1;
+        var clearLastRow = Math.Max(existingLastRow, outputLastRow);
 
         ExcelCellWriter.ClearRangeValues(
             worksheetPart,
-            OvertimeStartRow,
+            ExcelLayouts.Overtime.FirstDataRow,
             clearLastRow,
-            OvertimeFirstColumn,
-            OvertimeLastColumn
+            ExcelLayouts.Overtime.FirstDataColumn,
+            ExcelLayouts.Overtime.LastDataColumn
         );
 
-        for (var index = 0;
-             index < data.OvertimeRows.Count;
-             index++)
+        for (var index = 0; index < data.OvertimeRows.Count; index++)
         {
-            var destinationRow =
-                OvertimeStartRow +
-                checked((uint)index);
+            var destinationRow = ExcelLayouts.Overtime.FirstDataRow + checked((uint)index);
+            var overtimeRow = data.OvertimeRows[index];
 
-            if (destinationRow != OvertimeStartRow)
+            string[] overtimeData = new string[]
             {
-                ExcelCellWriter.CopyRowStyles(
-                    worksheetPart,
-                    OvertimeStartRow,
-                    destinationRow,
-                    OvertimeFirstColumn,
-                    OvertimeLastColumn
-                );
-            }
-
-            var overtimeRow =
-                data.OvertimeRows[index];
-
-            ExcelCellWriter.WriteText(
-                worksheetPart,
-                destinationRow,
-                2,
                 overtimeRow.FullName,
-                ExcelCellWriter.GetStyleIndex(
-                    worksheetPart,
-                    OvertimeStartRow,
-                    2
-                )
-            );
+                overtimeRow.OvertimeHours.ToString(CultureInfo.InvariantCulture),
+                overtimeRow.InternalWorkHours.ToString(CultureInfo.InvariantCulture),
+                overtimeRow.TravelCost.ToString(CultureInfo.InvariantCulture),
+                overtimeRow.PrimaryExternalWork
+            };
 
-            ExcelCellWriter.WriteNumber(
-                worksheetPart,
-                destinationRow,
-                3,
-                overtimeRow.OvertimeHours,
-                ExcelCellWriter.GetStyleIndex(
-                    worksheetPart,
-                    OvertimeStartRow,
-                    3
-                )
-            );
-
-            ExcelCellWriter.WriteNumber(
-                worksheetPart,
-                destinationRow,
-                4,
-                overtimeRow.InternalWorkHours,
-                ExcelCellWriter.GetStyleIndex(
-                    worksheetPart,
-                    OvertimeStartRow,
-                    4
-                )
-            );
-
-            ExcelCellWriter.WriteNumber(
-                worksheetPart,
-                destinationRow,
-                5,
-                overtimeRow.TravelCost,
-                ExcelCellWriter.GetStyleIndex(
-                    worksheetPart,
-                    OvertimeStartRow,
-                    5
-                )
-            );
-
-            ExcelCellWriter.WriteText(
-                worksheetPart,
-                destinationRow,
-                6,
-                overtimeRow.PrimaryExternalWork,
-                ExcelCellWriter.GetStyleIndex(
-                    worksheetPart,
-                    OvertimeStartRow,
-                    6
-                )
-            );
+            for (var columnIndex = 0; columnIndex < overtimeData.Length; columnIndex++)
+            {
+                var destinationColumn = ExcelLayouts.Overtime.FirstDataColumn + columnIndex;
+                ExcelCellWriter.WriteText(worksheetPart, destinationRow, destinationColumn, overtimeData[columnIndex]);
+            }
         }
     }
 
-    private static void WriteEmployeeNumber(
-        WorksheetPart worksheetPart,
-        uint rowIndex,
-        string employeeNumber)
+    private static void WriteEmployeeNumber(WorksheetPart worksheetPart, uint rowIndex, string employeeNumber)
     {
-        var styleIndex =
-            ExcelCellWriter.GetStyleIndex(
-                worksheetPart,
-                WorkStartRow,
-                2
-            );
-
-        if (double.TryParse(
-                employeeNumber,
-                NumberStyles.Integer,
-                CultureInfo.InvariantCulture,
-                out var numericEmployeeNumber))
+        if (double.TryParse(employeeNumber, NumberStyles.Integer, CultureInfo.InvariantCulture, out var numericEmployeeNumber))
         {
-            ExcelCellWriter.WriteNumber(
-                worksheetPart,
-                rowIndex,
-                2,
-                numericEmployeeNumber,
-                styleIndex
-            );
-
+            ExcelCellWriter.WriteNumber(worksheetPart, rowIndex, ExcelLayouts.WorkList.EmployeeNumberColumn, numericEmployeeNumber);
             return;
         }
-
-        ExcelCellWriter.WriteText(
-            worksheetPart,
-            rowIndex,
-            2,
-            employeeNumber,
-            styleIndex
-        );
+        ExcelCellWriter.WriteText(worksheetPart, rowIndex, ExcelLayouts.WorkList.EmployeeNumberColumn, employeeNumber);
     }
 
-    private static uint FindLastUsedRow(
-        WorksheetPart worksheetPart,
-        uint minimumRow,
-        int keyColumn)
+    private static uint FindLastUsedRow(WorksheetPart worksheetPart, uint minimumRow, int keyColumn)
     {
-        var sheetData =
-            worksheetPart.Worksheet?
-                .GetFirstChild<SheetData>();
-
+        var sheetData = worksheetPart.Worksheet?.GetFirstChild<SheetData>();
         if (sheetData is null)
         {
             return minimumRow;
         }
 
-        var lastUsedRow =
-            minimumRow;
-
+        var lastUsedRow = minimumRow;
         foreach (var row in sheetData.Elements<Row>())
         {
-            var rowIndex =
-                row.RowIndex?.Value;
-
-            if (!rowIndex.HasValue ||
-                rowIndex.Value < minimumRow)
+            var rowIndex = row.RowIndex?.Value;
+            if (!rowIndex.HasValue || rowIndex.Value < minimumRow)
             {
                 continue;
             }
 
-            var cellReference =
-                ExcelCellReader.GetColumnName(
-                    keyColumn
-                ) +
-                rowIndex.Value.ToString(
-                    CultureInfo.InvariantCulture
-                );
+            var cellReference = ExcelCellReader.GetColumnName(keyColumn) + rowIndex.Value.ToString(CultureInfo.InvariantCulture);
 
-            var cell = row
-                .Elements<Cell>()
-                .FirstOrDefault(
-                    item => string.Equals(
-                        item.CellReference?.Value,
-                        cellReference,
-                        StringComparison.OrdinalIgnoreCase
-                    )
-                );
-
+            var cell = row.Elements<Cell>().FirstOrDefault(item => string.Equals(item.CellReference?.Value, cellReference, StringComparison.OrdinalIgnoreCase));
             if (cell is null)
             {
                 continue;
@@ -550,45 +219,24 @@ public sealed class AggregationWorkbookWriter
 
             if (hasValue)
             {
-                lastUsedRow =
-                    Math.Max(
-                        lastUsedRow,
-                        rowIndex.Value
-                    );
+                lastUsedRow = Math.Max(lastUsedRow, rowIndex.Value);
             }
         }
 
         return lastUsedRow;
     }
 
-    private static void SetFullCalculationOnOpen(
-        WorkbookPart workbookPart)
+    private static void SetFullCalculationOnOpen(WorkbookPart workbookPart)
     {
-        var calculationProperties =
-            workbookPart
-                .Workbook?
-                .CalculationProperties;
-
+        var calculationProperties = workbookPart.Workbook?.CalculationProperties;
         if (calculationProperties is null)
         {
-            calculationProperties =
-                new CalculationProperties();
-
-            workbookPart
-                .Workbook?
-                .Append(
-                    calculationProperties
-                );
+            calculationProperties = new CalculationProperties();
+            workbookPart.Workbook?.Append(calculationProperties);
         }
 
-        calculationProperties
-            .ForceFullCalculation = true;
-
-        calculationProperties
-            .FullCalculationOnLoad = true;
-
-        calculationProperties
-            .CalculationMode =
-                CalculateModeValues.Auto;
+        calculationProperties.ForceFullCalculation = true;
+        calculationProperties.FullCalculationOnLoad = true;
+        calculationProperties.CalculationMode = CalculateModeValues.Auto;
     }
 }

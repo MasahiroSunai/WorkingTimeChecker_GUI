@@ -1,5 +1,6 @@
-﻿using System.Globalization;
-using DocumentFormat.OpenXml.Packaging;
+﻿using DocumentFormat.OpenXml.Packaging;
+using System.Globalization;
+using static WorkingTimeChecker.Core.Workload.ExcelLayouts;
 
 namespace WorkingTimeChecker.Core.Workload;
 
@@ -9,18 +10,6 @@ namespace WorkingTimeChecker.Core.Workload;
 /// </summary>
 public sealed class AggregationReadBackValidator
 {
-    /// <summary>工数明細を書き込むシート名です。</summary>
-    private const string WorkSheetName = "工数一覧表";
-
-    /// <summary>残業・社内工数集計を書き込むシート名です。</summary>
-    private const string OvertimeSheetName = "残業・社内工数時間";
-
-    /// <summary>工数明細のデータ開始行です。</summary>
-    private const uint WorkStartRow = 7;
-
-    /// <summary>残業・社内工数のデータ開始行です。</summary>
-    private const uint OvertimeStartRow = 3;
-
     /// <summary>
     /// 集計ブックから対象年月とメンバー設定を読み取るリーダーです。
     /// </summary>
@@ -35,10 +24,7 @@ public sealed class AggregationReadBackValidator
     /// 既定の各リーダーを使用して検証処理を初期化します。
     /// </summary>
     public AggregationReadBackValidator()
-        : this(
-            new AggregationSettingsReader(),
-            new MemberWorkbookReader()
-        )
+        : this(new AggregationSettingsReader(), new MemberWorkbookReader())
     {
     }
 
@@ -47,22 +33,17 @@ public sealed class AggregationReadBackValidator
     /// </summary>
     /// <param name="settingsReader">集計設定のリーダーです。</param>
     /// <param name="memberReader">個人工数表のリーダーです。</param>
-    internal AggregationReadBackValidator(
-        AggregationSettingsReader settingsReader,
-        MemberWorkbookReader memberReader)
+    internal AggregationReadBackValidator(AggregationSettingsReader settingsReader, MemberWorkbookReader memberReader)
     {
-        _settingsReader =
-            settingsReader;
-
-        _memberReader =
-            memberReader;
+        _settingsReader = settingsReader;
+        _memberReader = memberReader;
     }
 
     /// <summary>
     /// 集計後ブックを読み戻し、個人工数表から再作成した期待値と比較します。
     /// </summary>
     /// <remarks>
-    /// 工数行数、残業行数、セル値、VBAプロジェクトの存在を検証します。
+    /// 工数行数、残業行数、セル値を検証します。
     /// </remarks>
     /// <param name="sourceWorkbookPath">
     /// 設定と個人工数表の参照元となる集計ブックです。
@@ -71,54 +52,33 @@ public sealed class AggregationReadBackValidator
     /// 読み戻して検証する集計後ブックです。
     /// </param>
     /// <param name="writeLog">処理状況を出力するログ処理です。</param>
-    /// <returns>行数、セル値、VBA保持状態を含む検証結果です。</returns>
+    /// <returns>行数とセル値の検証結果です。</returns>
     /// <exception cref="FileNotFoundException">
     /// コピー元または検証対象ブックが存在しない場合に発生します。
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// WorkbookPartまたは検証対象シートが存在しない場合に発生します。
     /// </exception>
-    public AggregationReadBackResult Validate(
-        string sourceWorkbookPath,
-        string outputWorkbookPath,
-        Action<string>? writeLog = null)
+    public AggregationReadBackResult Validate(string sourceWorkbookPath, string outputWorkbookPath, Action<string>? writeLog = null)
     {
-        writeLog ??=
-            _ => { };
+        writeLog ??= _ => { };
 
         if (!File.Exists(sourceWorkbookPath))
         {
-            throw new FileNotFoundException(
-                "コピー元の集計ブックが見つかりません。",
-                sourceWorkbookPath
-            );
+            throw new FileNotFoundException("コピー元の集計ブックが見つかりません。", sourceWorkbookPath);
         }
 
         if (!File.Exists(outputWorkbookPath))
         {
-            throw new FileNotFoundException(
-                "検証対象の集計ブックが見つかりません。",
-                outputWorkbookPath
-            );
+            throw new FileNotFoundException("検証対象の集計ブックが見つかりません。", outputWorkbookPath);
         }
 
-        writeLog(
-            "読み戻し用の期待値を作成します。"
-        );
+        writeLog("読み戻し用の期待値を作成します。");
 
-        var settings =
-            _settingsReader.Read(
-                sourceWorkbookPath
-            );
-
-        var expectedWorkRows =
-            new List<ExpectedAggregationWorkRow>();
-
-        var expectedOvertimeRows =
-            new List<ExpectedAggregationOvertimeRow>();
-
-        var readErrors =
-            new List<AggregationReadBackError>();
+        var settings = _settingsReader.Read(sourceWorkbookPath);
+        var expectedWorkRows = new List<ExpectedAggregationWorkRow>();
+        var expectedOvertimeRows = new List<ExpectedAggregationOvertimeRow>();
+        var readErrors = new List<AggregationReadBackError>();
 
         foreach (var member in settings.Members)
         {
@@ -129,49 +89,31 @@ public sealed class AggregationReadBackValidator
 
             try
             {
-                var memberData =
-                    ReadMemberWithRetry(
-                        member,
-                        settings.MonthlySheetName
-                    );
+                var memberData = ReadMemberWithRetry(member, settings.MonthlySheetName);
 
-                foreach (var sourceRow
-                         in memberData.WorkRows)
+                foreach (var sourceRow in memberData.WorkRows)
                 {
                     expectedWorkRows.Add(
-                        new ExpectedAggregationWorkRow(
-                            EmployeeNumber:
-                                member.EmployeeNumber,
-                            FullName:
-                                member.FullName,
-                            SourceWorkbookPath:
-                                member.WorkbookPath,
-                            SourceRowNumber:
-                                sourceRow.SourceRowNumber,
-                            TypedSourceValues:
-                                sourceRow.TypedSourceValues,
-                            TaskName:
-                                sourceRow.TaskName,
-                            Note:
-                                sourceRow.Note
+                        new ExpectedAggregationWorkRow(EmployeeNumber: member.EmployeeNumber,
+                            FullName: member.FullName,
+                            SourceWorkbookPath: member.WorkbookPath,
+                            SourceRowNumber: sourceRow.SourceRowNumber,
+                            TypedSourceValues: sourceRow.TypedSourceValues,
+                            TaskName: sourceRow.TaskName,
+                            Note: sourceRow.Note,
+                            Comments: sourceRow.Comments
                         )
                     );
                 }
 
                 expectedOvertimeRows.Add(
                     new ExpectedAggregationOvertimeRow(
-                        EmployeeNumber:
-                            member.EmployeeNumber,
-                        FullName:
-                            member.FullName,
-                        OvertimeHours:
-                            memberData.OvertimeHours,
-                        InternalWorkHours:
-                            memberData.InternalWorkHours,
-                        TravelCost:
-                            memberData.TravelCost,
-                        PrimaryExternalWork:
-                            memberData.PrimaryExternalWork
+                        EmployeeNumber: member.EmployeeNumber,
+                        FullName: member.FullName,
+                        OvertimeHours: memberData.OvertimeHours,
+                        InternalWorkHours: memberData.InternalWorkHours,
+                        TravelCost: memberData.TravelCost,
+                        PrimaryExternalWork: memberData.PrimaryExternalWork
                     )
                 );
             }
@@ -179,14 +121,10 @@ public sealed class AggregationReadBackValidator
             {
                 readErrors.Add(
                     new AggregationReadBackError(
-                        EmployeeNumber:
-                            member.EmployeeNumber,
-                        FullName:
-                            member.FullName,
-                        WorkbookPath:
-                            member.WorkbookPath,
-                        Message:
-                            exception.ToString()
+                        EmployeeNumber: member.EmployeeNumber,
+                        FullName: member.FullName,
+                        WorkbookPath: member.WorkbookPath,
+                        Message: exception.ToString()
                     )
                 );
             }
@@ -195,194 +133,73 @@ public sealed class AggregationReadBackValidator
         if (readErrors.Count > 0)
         {
             return new AggregationReadBackResult(
-                IsSuccess:
-                    false,
-                HasVbaProject:
-                    false,
-                ExpectedWorkRowCount:
-                    expectedWorkRows.Count,
-                ActualWorkRowCount:
-                    0,
-                ExpectedOvertimeRowCount:
-                    expectedOvertimeRows.Count,
-                ActualOvertimeRowCount:
-                    0,
-                DifferenceCount:
-                    0,
-                ReadErrors:
-                    readErrors,
-                Differences:
-                    Array.Empty<AggregationCellDifference>()
+                IsSuccess: false,
+                ExpectedWorkRowCount: expectedWorkRows.Count,
+                ActualWorkRowCount: 0,
+                ExpectedOvertimeRowCount: expectedOvertimeRows.Count,
+                ActualOvertimeRowCount: 0,
+                DifferenceCount: 0,
+                ReadErrors: readErrors,
+                Differences: Array.Empty<AggregationCellDifference>()
             );
         }
 
-        writeLog(
-            $"期待する工数行数: {expectedWorkRows.Count}"
-        );
+        writeLog($"期待する工数行数: {expectedWorkRows.Count}");
+        writeLog($"期待する残業集計行数: {expectedOvertimeRows.Count}");
 
-        writeLog(
-            $"期待する残業集計行数: {expectedOvertimeRows.Count}"
-        );
+        using var stream = new FileStream(outputWorkbookPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var document = SpreadsheetDocument.Open(stream, isEditable: false);
+        var workbookPart = document.WorkbookPart ?? throw new InvalidOperationException("出力ブックのWorkbookPartがありません。");
 
-        using var stream =
-            new FileStream(
-                outputWorkbookPath,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.ReadWrite |
-                FileShare.Delete
-            );
+        var workWorksheetPart = ExcelCellReader.GetWorksheetPart(workbookPart, ExcelLayouts.WorkList.SheetName);
+        var overtimeWorksheetPart = ExcelCellReader.GetWorksheetPart(workbookPart, ExcelLayouts.Overtime.SheetName);
+        var actualWorkRowCount = CountContinuousRows(workbookPart, workWorksheetPart, ExcelLayouts.WorkList.FirstDataRow, keyColumn: ExcelLayouts.WorkList.EmployeeNumberColumn);
+        var actualOvertimeRowCount = CountContinuousRows(workbookPart, overtimeWorksheetPart, ExcelLayouts.Overtime.FirstDataRow, keyColumn: ExcelLayouts.Overtime.FirstDataColumn);
+        var differences = new List<AggregationCellDifference>();
 
-        using var document =
-            SpreadsheetDocument.Open(
-                stream,
-                isEditable: false
-            );
-
-        var workbookPart =
-            document.WorkbookPart
-            ?? throw new InvalidOperationException(
-                "出力ブックのWorkbookPartがありません。"
-            );
-
-        var hasVbaProject =
-            workbookPart.VbaProjectPart is not null;
-
-        var workWorksheetPart =
-            ExcelCellReader.GetWorksheetPart(
-                workbookPart,
-                WorkSheetName
-            );
-
-        var overtimeWorksheetPart =
-            ExcelCellReader.GetWorksheetPart(
-                workbookPart,
-                OvertimeSheetName
-            );
-
-        var actualWorkRowCount =
-            CountContinuousRows(
-                workbookPart,
-                workWorksheetPart,
-                WorkStartRow,
-                keyColumn: 2
-            );
-
-        var actualOvertimeRowCount =
-            CountContinuousRows(
-                workbookPart,
-                overtimeWorksheetPart,
-                OvertimeStartRow,
-                keyColumn: 2
-            );
-
-        var differences =
-            new List<AggregationCellDifference>();
-
-        CompareWorkRows(
-            workbookPart,
-            workWorksheetPart,
-            expectedWorkRows,
-            actualWorkRowCount,
-            differences
-        );
-
-        CompareOvertimeRows(
-            workbookPart,
-            overtimeWorksheetPart,
-            expectedOvertimeRows,
-            actualOvertimeRowCount,
-            differences
-        );
-
-        if (!hasVbaProject)
-        {
-            differences.Add(
-                new AggregationCellDifference(
-                    SheetName:
-                        "Workbook",
-                    RowNumber:
-                        0,
-                    ColumnName:
-                        string.Empty,
-                    EmployeeNumber:
-                        string.Empty,
-                    FullName:
-                        string.Empty,
-                    Expected:
-                        "VBA project exists",
-                    Actual:
-                        "VBA project missing"
-                )
-            );
-        }
+        CompareWorkRows(workbookPart, workWorksheetPart, expectedWorkRows, actualWorkRowCount, differences);
+        CompareOvertimeRows(workbookPart, overtimeWorksheetPart, expectedOvertimeRows, actualOvertimeRowCount, differences);
 
         var isSuccess =
-            hasVbaProject &&
             readErrors.Count == 0 &&
-            expectedWorkRows.Count ==
-                actualWorkRowCount &&
-            expectedOvertimeRows.Count ==
-                actualOvertimeRowCount &&
+            expectedWorkRows.Count == actualWorkRowCount &&
+            expectedOvertimeRows.Count == actualOvertimeRowCount &&
             differences.Count == 0;
 
         return new AggregationReadBackResult(
-            IsSuccess:
-                isSuccess,
-            HasVbaProject:
-                hasVbaProject,
-            ExpectedWorkRowCount:
-                expectedWorkRows.Count,
-            ActualWorkRowCount:
-                actualWorkRowCount,
-            ExpectedOvertimeRowCount:
-                expectedOvertimeRows.Count,
-            ActualOvertimeRowCount:
-                actualOvertimeRowCount,
-            DifferenceCount:
-                differences.Count,
-            ReadErrors:
-                readErrors,
-            Differences:
-                differences
+            IsSuccess: isSuccess,
+            ExpectedWorkRowCount: expectedWorkRows.Count,
+            ActualWorkRowCount: actualWorkRowCount,
+            ExpectedOvertimeRowCount: expectedOvertimeRows.Count,
+            ActualOvertimeRowCount: actualOvertimeRowCount,
+            DifferenceCount: differences.Count,
+            ReadErrors: readErrors,
+            Differences: differences
         );
     }
 
     private static void CompareWorkRows(
         WorkbookPart workbookPart,
         WorksheetPart worksheetPart,
-        IReadOnlyList<ExpectedAggregationWorkRow>
-            expectedRows,
+        IReadOnlyList<ExpectedAggregationWorkRow> expectedRows,
         int actualRowCount,
-        List<AggregationCellDifference>
-            differences)
+        List<AggregationCellDifference> differences)
     {
-        var sharedRowCount =
-            Math.Min(
-                expectedRows.Count,
-                actualRowCount
-            );
+        var sharedRowCount = Math.Min(expectedRows.Count, actualRowCount);
+        var actualComments = ExcelCellCommentHelper.ReadComments(worksheetPart);
 
-        for (var index = 0;
-             index < sharedRowCount;
-             index++)
+        for (var index = 0; index < sharedRowCount; index++)
         {
-            var rowNumber =
-                WorkStartRow +
-                checked((uint)index);
-
-            var expectedRow =
-                expectedRows[index];
+            var rowNumber = ExcelLayouts.WorkList.FirstDataRow + checked((uint)index);
+            var expectedRow = expectedRows[index];
 
             CompareCell(
                 workbookPart,
                 worksheetPart,
-                WorkSheetName,
+                ExcelLayouts.WorkList.SheetName,
                 rowNumber,
-                2,
-                ExcelCellValue.FromText(
-                    expectedRow.EmployeeNumber
-                ),
+                ExcelLayouts.WorkList.EmployeeNumberColumn,
+                ExcelCellValue.FromText(expectedRow.EmployeeNumber),
                 expectedRow,
                 differences
             );
@@ -390,28 +207,22 @@ public sealed class AggregationReadBackValidator
             CompareCell(
                 workbookPart,
                 worksheetPart,
-                WorkSheetName,
+                ExcelLayouts.WorkList.SheetName,
                 rowNumber,
-                3,
-                ExcelCellValue.FromText(
-                    expectedRow.FullName
-                ),
+                ExcelLayouts.WorkList.EmployeeNameColumn,
+                ExcelCellValue.FromText(expectedRow.FullName),
                 expectedRow,
                 differences
             );
 
-            for (var sourceIndex = 0;
-                 sourceIndex <
-                     expectedRow.TypedSourceValues.Count;
-                 sourceIndex++)
+            for (var sourceIndex = 0; sourceIndex < expectedRow.TypedSourceValues.Count; sourceIndex++)
             {
-                var destinationColumn =
-                    sourceIndex + 4;
+                var destinationColumn = sourceIndex + ExcelLayouts.WorkList.FirstDataColumn;
 
                 // J列とK列は、VBAと同じく
                 // 次行のタスクと備考で上書きするため、
                 // 元行のB～APとの比較から除外します。
-                if (destinationColumn is 10 or 11)
+                if (destinationColumn is ExcelLayouts.WorkList.TaskColumn or ExcelLayouts.WorkList.NoteColumn)
                 {
                     continue;
                 }
@@ -419,12 +230,10 @@ public sealed class AggregationReadBackValidator
                 CompareCell(
                     workbookPart,
                     worksheetPart,
-                    WorkSheetName,
+                    ExcelLayouts.WorkList.SheetName,
                     rowNumber,
                     destinationColumn,
-                    expectedRow.TypedSourceValues[
-                        sourceIndex
-                    ],
+                    expectedRow.TypedSourceValues[sourceIndex],
                     expectedRow,
                     differences
                 );
@@ -433,12 +242,10 @@ public sealed class AggregationReadBackValidator
             CompareCell(
                 workbookPart,
                 worksheetPart,
-                WorkSheetName,
+                ExcelLayouts.WorkList.SheetName,
                 rowNumber,
-                10,
-                ExcelCellValue.FromText(
-                    expectedRow.TaskName
-                ),
+                ExcelLayouts.WorkList.TaskColumn,
+                ExcelCellValue.FromText(expectedRow.TaskName),
                 expectedRow,
                 differences
             );
@@ -446,104 +253,72 @@ public sealed class AggregationReadBackValidator
             CompareCell(
                 workbookPart,
                 worksheetPart,
-                WorkSheetName,
+                ExcelLayouts.WorkList.SheetName,
                 rowNumber,
-                11,
-                ExcelCellValue.FromText(
-                    expectedRow.Note
-                ),
+                ExcelLayouts.WorkList.NoteColumn,
+                ExcelCellValue.FromText(expectedRow.Note),
                 expectedRow,
                 differences
             );
+
+            for (var column = ExcelLayouts.WorkList.FirstDataColumn; column <= ExcelLayouts.WorkList.LastDataColumn; column++)
+            {
+                var reference = $"{ExcelCellReader.GetColumnName(column)}{rowNumber}";
+
+                expectedRow.Comments.TryGetValue(column, out var expectedComment);
+                actualComments.TryGetValue(reference, out var actualComment);
+
+                if (string.Equals(expectedComment ?? "", actualComment ?? "", StringComparison.Ordinal)) continue;
+
+                differences.Add(new AggregationCellDifference(
+                    SheetName: ExcelLayouts.WorkList.SheetName,
+                    RowNumber: checked((int)rowNumber),
+                    ColumnName: ExcelCellReader.GetColumnName(column),
+                    EmployeeNumber: expectedRow.EmployeeNumber,
+                    FullName: expectedRow.FullName,
+                    Expected: expectedComment ?? "",
+                    Actual: actualComment ?? ""));
+            }
         }
     }
 
     private static void CompareOvertimeRows(
         WorkbookPart workbookPart,
         WorksheetPart worksheetPart,
-        IReadOnlyList<
-            ExpectedAggregationOvertimeRow
-        > expectedRows,
+        IReadOnlyList<ExpectedAggregationOvertimeRow> expectedRows,
         int actualRowCount,
-        List<AggregationCellDifference>
-            differences)
+        List<AggregationCellDifference> differences)
     {
-        var sharedRowCount =
-            Math.Min(
-                expectedRows.Count,
-                actualRowCount
-            );
+        var sharedRowCount = Math.Min(expectedRows.Count, actualRowCount);
 
-        for (var index = 0;
-             index < sharedRowCount;
-             index++)
+        for (var index = 0; index < sharedRowCount; index++)
         {
-            var rowNumber =
-                OvertimeStartRow +
-                checked((uint)index);
+            var rowNumber = ExcelLayouts.Overtime.FirstDataRow + checked((uint)index);
+            var expectedRow = expectedRows[index];
 
-            var expectedRow =
-                expectedRows[index];
+            string[] overtimeData = new string[]
+            {
+                expectedRow.FullName,
+                expectedRow.OvertimeHours.ToString(CultureInfo.InvariantCulture),
+                expectedRow.InternalWorkHours.ToString(CultureInfo.InvariantCulture),
+                expectedRow.TravelCost.ToString(CultureInfo.InvariantCulture),
+                expectedRow.PrimaryExternalWork
+            };
 
-            CompareOvertimeCell(
-                workbookPart,
-                worksheetPart,
-                rowNumber,
-                2,
-                ExcelCellValue.FromText(
-                    expectedRow.FullName
-                ),
-                expectedRow,
-                differences
-            );
-
-            CompareOvertimeCell(
-                workbookPart,
-                worksheetPart,
-                rowNumber,
-                3,
-                ExcelCellValue.FromNumber(
-                    expectedRow.OvertimeHours
-                ),
-                expectedRow,
-                differences
-            );
-
-            CompareOvertimeCell(
-                workbookPart,
-                worksheetPart,
-                rowNumber,
-                4,
-                ExcelCellValue.FromNumber(
-                    expectedRow.InternalWorkHours
-                ),
-                expectedRow,
-                differences
-            );
-
-            CompareOvertimeCell(
-                workbookPart,
-                worksheetPart,
-                rowNumber,
-                5,
-                ExcelCellValue.FromNumber(
-                    expectedRow.TravelCost
-                ),
-                expectedRow,
-                differences
-            );
-
-            CompareOvertimeCell(
-                workbookPart,
-                worksheetPart,
-                rowNumber,
-                6,
-                ExcelCellValue.FromText(
-                    expectedRow.PrimaryExternalWork
-                ),
-                expectedRow,
-                differences
-            );
+            for (var columnIndex = 0; columnIndex < overtimeData.Length; columnIndex++)
+            {
+                var destinationColumn = ExcelLayouts.Overtime.FirstDataColumn + columnIndex;
+                var expectedValue = ExcelCellValue.FromText(overtimeData[columnIndex]);
+                CompareOvertimeCell(
+                    workbookPart,
+                    worksheetPart,
+                    rowNumber,
+                    destinationColumn,
+                    expectedValue,
+                    expectedRow,
+                    differences
+                );
+            }
         }
     }
 
@@ -555,18 +330,9 @@ public sealed class AggregationReadBackValidator
         int columnNumber,
         ExcelCellValue expected,
         ExpectedAggregationWorkRow expectedRow,
-        List<AggregationCellDifference>
-            differences)
+        List<AggregationCellDifference> differences)
     {
-        var actual =
-            ExcelCellValue.FromCell(
-                workbookPart,
-                ExcelCellReader.GetCell(
-                    worksheetPart,
-                    rowNumber,
-                    columnNumber
-                )
-            );
+        var actual = ExcelCellValue.FromCell(workbookPart, ExcelCellReader.GetCell(worksheetPart, rowNumber, columnNumber));
 
         if (ValuesEqual(expected, actual))
         {
@@ -575,22 +341,13 @@ public sealed class AggregationReadBackValidator
 
         differences.Add(
             new AggregationCellDifference(
-                SheetName:
-                    sheetName,
-                RowNumber:
-                    checked((int)rowNumber),
-                ColumnName:
-                    ExcelCellReader.GetColumnName(
-                        columnNumber
-                    ),
-                EmployeeNumber:
-                    expectedRow.EmployeeNumber,
-                FullName:
-                    expectedRow.FullName,
-                Expected:
-                    expected.Text,
-                Actual:
-                    actual.Text
+                SheetName: sheetName,
+                RowNumber: checked((int)rowNumber),
+                ColumnName: ExcelCellReader.GetColumnName(columnNumber),
+                EmployeeNumber: expectedRow.EmployeeNumber,
+                FullName: expectedRow.FullName,
+                Expected: expected.Text,
+                Actual: actual.Text
             )
         );
     }
@@ -601,20 +358,10 @@ public sealed class AggregationReadBackValidator
         uint rowNumber,
         int columnNumber,
         ExcelCellValue expected,
-        ExpectedAggregationOvertimeRow
-            expectedRow,
-        List<AggregationCellDifference>
-            differences)
+        ExpectedAggregationOvertimeRow expectedRow,
+        List<AggregationCellDifference> differences)
     {
-        var actual =
-            ExcelCellValue.FromCell(
-                workbookPart,
-                ExcelCellReader.GetCell(
-                    worksheetPart,
-                    rowNumber,
-                    columnNumber
-                )
-            );
+        var actual = ExcelCellValue.FromCell(workbookPart, ExcelCellReader.GetCell(worksheetPart, rowNumber, columnNumber));
 
         if (ValuesEqual(expected, actual))
         {
@@ -623,98 +370,50 @@ public sealed class AggregationReadBackValidator
 
         differences.Add(
             new AggregationCellDifference(
-                SheetName:
-                    OvertimeSheetName,
-                RowNumber:
-                    checked((int)rowNumber),
-                ColumnName:
-                    ExcelCellReader.GetColumnName(
-                        columnNumber
-                    ),
-                EmployeeNumber:
-                    expectedRow.EmployeeNumber,
-                FullName:
-                    expectedRow.FullName,
-                Expected:
-                    expected.Text,
-                Actual:
-                    actual.Text
+                SheetName: ExcelLayouts.Overtime.SheetName,
+                RowNumber: checked((int)rowNumber),
+                ColumnName: ExcelCellReader.GetColumnName(columnNumber),
+                EmployeeNumber: expectedRow.EmployeeNumber,
+                FullName: expectedRow.FullName,
+                Expected: expected.Text,
+                Actual: actual.Text
             )
         );
     }
 
-    private static bool ValuesEqual(
-        ExcelCellValue expected,
-        ExcelCellValue actual)
+    private static bool ValuesEqual(ExcelCellValue expected, ExcelCellValue actual)
     {
-        var expectedText =
-            NormalizeText(expected.Text);
+        var expectedText = NormalizeText(expected.Text);
+        var actualText = NormalizeText(actual.Text);
 
-        var actualText =
-            NormalizeText(actual.Text);
-
-        if (string.Equals(
-                expectedText,
-                actualText,
-                StringComparison.Ordinal))
+        if (string.Equals(expectedText, actualText, StringComparison.Ordinal))
         {
             return true;
         }
 
-        if (double.TryParse(
-                expectedText,
-                NumberStyles.Any,
-                CultureInfo.InvariantCulture,
-                out var expectedNumber) &&
-            double.TryParse(
-                actualText,
-                NumberStyles.Any,
-                CultureInfo.InvariantCulture,
-                out var actualNumber))
+        if (double.TryParse(expectedText, NumberStyles.Any, CultureInfo.InvariantCulture, out var expectedNumber) &&
+            double.TryParse(actualText, NumberStyles.Any, CultureInfo.InvariantCulture, out var actualNumber))
         {
-            return Math.Abs(
-                expectedNumber - actualNumber
-            ) <= 0.000001;
+            return Math.Abs(expectedNumber - actualNumber) <= 0.000001;
         }
 
         return false;
     }
 
-    private static string NormalizeText(
-        string? value)
+    private static string NormalizeText(string? value)
     {
-        return (value ?? string.Empty)
-            .Replace(
-                "\r\n",
-                "\n"
-            )
-            .Trim();
+        return (value ?? string.Empty).Replace("\r\n", "\n").Trim();
     }
 
-    private static int CountContinuousRows(
-        WorkbookPart workbookPart,
-        WorksheetPart worksheetPart,
-        uint firstRow,
-        int keyColumn)
+    private static int CountContinuousRows(WorkbookPart workbookPart, WorksheetPart worksheetPart, uint firstRow, int keyColumn)
     {
         var count = 0;
 
-        for (var rowNumber = firstRow;
-             rowNumber <= 10000;
-             rowNumber++)
+        for (var rowNumber = firstRow; rowNumber <= 10000; rowNumber++)
         {
-            var value =
-                ExcelCellReader.GetCellText(
-                    workbookPart,
-                    ExcelCellReader.GetCell(
-                        worksheetPart,
-                        rowNumber,
-                        keyColumn
-                    )
-                );
+            var value = ExcelCellReader.GetCellText(workbookPart, ExcelCellReader.GetCell(worksheetPart, rowNumber, keyColumn));
 
-            if (string.IsNullOrWhiteSpace(
-                    value))
+            if (string.IsNullOrWhiteSpace(value))
             {
                 break;
             }
@@ -725,52 +424,35 @@ public sealed class AggregationReadBackValidator
         return count;
     }
 
-    private MemberWorkbookData ReadMemberWithRetry(
-        AggregationMember member,
-        string monthlySheetName)
+    private MemberWorkbookData ReadMemberWithRetry(AggregationMember member, string monthlySheetName)
     {
         const int maximumAttempts = 3;
         const int retryDelayMilliseconds = 2000;
 
-        Exception? lastException =
-            null;
+        Exception? lastException = null;
 
-        for (var attempt = 1;
-             attempt <= maximumAttempts;
-             attempt++)
+        for (var attempt = 1; attempt <= maximumAttempts; attempt++)
         {
             try
             {
-                return _memberReader.Read(
-                    member.WorkbookPath,
-                    monthlySheetName
-                );
+                return _memberReader.Read(member.WorkbookPath, monthlySheetName);
             }
             catch (IOException exception)
             {
-                lastException =
-                    exception;
+                lastException = exception;
             }
             catch (InvalidDataException exception)
             {
-                lastException =
-                    exception;
+                lastException = exception;
             }
 
-            if (attempt <
-                maximumAttempts)
+            if (attempt < maximumAttempts)
             {
-                Thread.Sleep(
-                    retryDelayMilliseconds
-                );
+                Thread.Sleep(retryDelayMilliseconds);
             }
         }
 
-        throw new IOException(
-            "個人工数表を読み取れませんでした: " +
-            member.WorkbookPath,
-            lastException
-        );
+        throw new IOException($"個人工数表を読み取れませんでした: {member.WorkbookPath}", lastException);
     }
 }
 
@@ -778,7 +460,6 @@ public sealed class AggregationReadBackValidator
 /// 集計ブックの読み戻し検証結果を表します。
 /// </summary>
 /// <param name="IsSuccess">すべての検証に成功した場合はtrueです。</param>
-/// <param name="HasVbaProject">VBAプロジェクトが保持されている場合はtrueです。</param>
 /// <param name="ExpectedWorkRowCount">期待する工数明細行数です。</param>
 /// <param name="ActualWorkRowCount">実際の工数明細行数です。</param>
 /// <param name="ExpectedOvertimeRowCount">期待する残業・社内工数行数です。</param>
@@ -788,7 +469,6 @@ public sealed class AggregationReadBackValidator
 /// <param name="Differences">検出されたセル差異です。</param>
 public sealed record AggregationReadBackResult(
     bool IsSuccess,
-    bool HasVbaProject,
     int ExpectedWorkRowCount,
     int ActualWorkRowCount,
     int ExpectedOvertimeRowCount,
@@ -843,6 +523,7 @@ public sealed record AggregationCellDifference(
 /// <param name="TypedSourceValues">B列からAP列までの期待値です。</param>
 /// <param name="TaskName">J列へ出力するタスク名です。</param>
 /// <param name="Note">K列へ出力する備考です。</param>
+/// <param name="Comments">転記先列番号と期待するコメント本文の対応表です。</param>
 internal sealed record ExpectedAggregationWorkRow(
     string EmployeeNumber,
     string FullName,
@@ -850,7 +531,8 @@ internal sealed record ExpectedAggregationWorkRow(
     int SourceRowNumber,
     IReadOnlyList<ExcelCellValue> TypedSourceValues,
     string TaskName,
-    string Note
+    string Note,
+    IReadOnlyDictionary<int, string> Comments
 );
 
 /// <summary>

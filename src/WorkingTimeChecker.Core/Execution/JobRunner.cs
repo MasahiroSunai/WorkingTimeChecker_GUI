@@ -47,11 +47,7 @@ public sealed class JobRunner
     /// <exception cref="PlatformNotSupportedException">
     /// Windows以外でSendMailステップを実行した場合に発生します。
     /// </exception>
-    public async Task<int> RunOnlyAsync(
-        string stepName,
-        Action<string> writeLog,
-        CancellationToken cancellationToken = default,
-        bool validateOnly = false)
+    public async Task<int> RunOnlyAsync(string stepName, Action<string> writeLog, CancellationToken cancellationToken = default, bool validateOnly = false)
     {
         return await RunStepByNameAsync(stepName, writeLog, cancellationToken, validateOnly);
     }
@@ -80,11 +76,7 @@ public sealed class JobRunner
     /// <exception cref="PlatformNotSupportedException">
     /// 実行範囲にSendMailが含まれ、Windows以外で実行した場合に発生します。
     /// </exception>
-    public async Task<int> RunRangeAsync(
-        string? fromStepName,
-        string? toStepName,
-        Action<string> writeLog,
-        CancellationToken cancellationToken = default)
+    public async Task<int> RunRangeAsync(string? fromStepName, string? toStepName, Action<string> writeLog, CancellationToken cancellationToken = default)
     {
         var startIndex = 0;
         var endIndex = StepNames.Count - 1;
@@ -127,7 +119,8 @@ public sealed class JobRunner
     {
         for (var i = 0; i < StepNames.Count; i++)
         {
-            if (StepNames[i].Equals(stepName, StringComparison.OrdinalIgnoreCase)) return i;
+            if (StepNames[i].Equals(stepName, StringComparison.OrdinalIgnoreCase))
+                return i;
         }
         throw new ArgumentException($"存在しないステップです: {stepName}");
     }
@@ -142,11 +135,7 @@ public sealed class JobRunner
     /// 対応ステップで本処理を行わず、設定検証のみを行う場合はtrueです。
     /// </param>
     /// <returns>ステップの終了コードです。</returns>
-    private static async Task<int> RunStepByNameAsync(
-        string stepName,
-        Action<string> writeLog,
-        CancellationToken cancellationToken,
-        bool validateOnly = false)
+    private static async Task<int> RunStepByNameAsync(string stepName, Action<string> writeLog, CancellationToken cancellationToken, bool validateOnly = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         writeLog($"===== ステップ開始: {stepName} =====");

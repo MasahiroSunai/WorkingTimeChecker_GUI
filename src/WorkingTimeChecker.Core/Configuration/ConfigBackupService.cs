@@ -24,19 +24,14 @@ public sealed class ConfigBackupService
     /// <exception cref="ArgumentOutOfRangeException">
     /// 最大保持件数が1未満の場合に発生します。
     /// </exception>
-    public ConfigBackupService(
-        int maximumBackupCount =
-            DefaultMaximumBackupCount)
+    public ConfigBackupService(int maximumBackupCount = DefaultMaximumBackupCount)
     {
         if (maximumBackupCount <= 0)
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(maximumBackupCount),
-                "バックアップ保持件数は1以上にしてください。");
+            throw new ArgumentOutOfRangeException(nameof(maximumBackupCount), "バックアップ保持件数は1以上にしてください。");
         }
 
-        _maximumBackupCount =
-            maximumBackupCount;
+        _maximumBackupCount = maximumBackupCount;
     }
 
     /// <summary>
@@ -55,43 +50,22 @@ public sealed class ConfigBackupService
     /// <exception cref="ArgumentException">
     /// 設定ファイルまたはバックアップ先のパスが空の場合に発生します。
     /// </exception>
-    public string? CreateBackup(
-        string configFilePath,
-        string backupDirectory)
+    public string? CreateBackup(string configFilePath, string backupDirectory)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(
-            configFilePath);
-
-        ArgumentException.ThrowIfNullOrWhiteSpace(
-            backupDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(configFilePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(backupDirectory);
 
         if (!File.Exists(configFilePath))
         {
             return null;
         }
 
-        Directory.CreateDirectory(
-            backupDirectory);
-
-        var timestamp =
-            DateTime.Now.ToString(
-                "yyyyMMdd_HHmmss_fff");
-
-        var backupFileName =
-            $"config_{timestamp}.yaml";
-
-        var backupFilePath =
-            Path.Combine(
-                backupDirectory,
-                backupFileName);
-
-        File.Copy(
-            configFilePath,
-            backupFilePath,
-            overwrite: false);
-
-        DeleteObsoleteBackups(
-            backupDirectory);
+        Directory.CreateDirectory(backupDirectory);
+        var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
+        var backupFileName = $"config_{timestamp}.yaml";
+        var backupFilePath = Path.Combine(backupDirectory, backupFileName);
+        File.Copy(configFilePath, backupFilePath, overwrite: false);
+        DeleteObsoleteBackups(backupDirectory);
 
         return backupFilePath;
     }
@@ -99,8 +73,7 @@ public sealed class ConfigBackupService
     /// <summary>
     /// 保持件数を超えた古いバックアップを削除します。
     /// </summary>
-    private void DeleteObsoleteBackups(
-        string backupDirectory)
+    private void DeleteObsoleteBackups(string backupDirectory)
     {
         if (!Directory.Exists(backupDirectory))
         {
@@ -108,27 +81,17 @@ public sealed class ConfigBackupService
         }
 
         var obsoleteBackupPaths =
-            Directory
-                .EnumerateFiles(
-                    backupDirectory,
-                    "config_*.yaml",
-                    SearchOption.TopDirectoryOnly)
-                .Select(
-                    path => new FileInfo(path))
-                .OrderByDescending(
-                    file => file.CreationTimeUtc)
-                .ThenByDescending(
-                    file => file.Name)
+            Directory.EnumerateFiles(backupDirectory, "config_*.yaml", SearchOption.TopDirectoryOnly)
+                .Select(path => new FileInfo(path))
+                .OrderByDescending(file => file.CreationTimeUtc)
+                .ThenByDescending(file => file.Name)
                 .Skip(_maximumBackupCount)
-                .Select(
-                    file => file.FullName)
+                .Select(file => file.FullName)
                 .ToArray();
 
-        foreach (var obsoleteBackupPath in
-                 obsoleteBackupPaths)
+        foreach (var obsoleteBackupPath in obsoleteBackupPaths)
         {
-            File.Delete(
-                obsoleteBackupPath);
+            File.Delete(obsoleteBackupPath);
         }
     }
 }

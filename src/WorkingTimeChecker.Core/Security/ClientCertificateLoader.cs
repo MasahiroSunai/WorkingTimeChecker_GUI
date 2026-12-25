@@ -18,42 +18,23 @@ public static class ClientCertificateLoader
     /// <exception cref="ArgumentException">subjectNameが空の場合に発生します。</exception>
     public static X509Certificate2 LoadRequired(string subjectName)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(
-            subjectName);
-
-        using var store =
-            new X509Store(
-                StoreName.My,
-                StoreLocation.CurrentUser);
-
-        store.Open(
-            OpenFlags.ReadOnly);
-
-        var now =
-            DateTime.Now;
+        ArgumentException.ThrowIfNullOrWhiteSpace(subjectName);
+        using var store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
+        store.Open(OpenFlags.ReadOnly);
+        var now = DateTime.Now;
 
         var certificate =
             store.Certificates
-                .Find(
-                    X509FindType.FindBySubjectName,
-                    subjectName,
-                    validOnly: false)
+                .Find(X509FindType.FindBySubjectName, subjectName, validOnly: false)
                 .OfType<X509Certificate2>()
-                .Where(
-                    item =>
-                        item.HasPrivateKey &&
-                        item.NotBefore <= now &&
-                        item.NotAfter >= now)
-                .OrderByDescending(
-                    item =>
-                        item.NotAfter)
+                .Where(item => item.HasPrivateKey && item.NotBefore <= now && item.NotAfter >= now)
+                .OrderByDescending(item => item.NotAfter)
                 .FirstOrDefault();
 
         if (certificate is null)
         {
             throw new InvalidOperationException(
-                "Windows証明書ストアに、有効な秘密鍵付き" +
-                "クライアント証明書が見つかりません。" +
+                "Windows証明書ストアに、有効な秘密鍵付きクライアント証明書が見つかりません。" +
                 Environment.NewLine +
                 $"証明書名: {subjectName}" +
                 Environment.NewLine +

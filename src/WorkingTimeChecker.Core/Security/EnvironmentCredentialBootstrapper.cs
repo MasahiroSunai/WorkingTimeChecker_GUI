@@ -29,11 +29,9 @@ public sealed class EnvironmentCredentialBootstrapper
     /// <exception cref="ArgumentNullException">
     /// providerがnullの場合に発生します。
     /// </exception>
-    internal EnvironmentCredentialBootstrapper(
-        EnvironmentCredentialProvider provider)
+    internal EnvironmentCredentialBootstrapper(EnvironmentCredentialProvider provider)
     {
-        _provider = provider
-            ?? throw new ArgumentNullException(nameof(provider));
+        _provider = provider ?? throw new ArgumentNullException(nameof(provider));
     }
 
     /// <summary>
@@ -49,8 +47,7 @@ public sealed class EnvironmentCredentialBootstrapper
     /// <exception cref="InvalidOperationException">
     /// 必須認証情報が不足している場合に発生します。
     /// </exception>
-    public int Load(
-        Action<string> writeLog)
+    public int Load(Action<string> writeLog)
     {
         ArgumentNullException.ThrowIfNull(writeLog);
 
@@ -58,18 +55,12 @@ public sealed class EnvironmentCredentialBootstrapper
 
         if (missingNames.Count > 0)
         {
-            throw new InvalidOperationException(
-                "Windows資格情報マネージャーに" +
-                "必要な認証情報が登録されていません: " +
-                string.Join(", ", missingNames));
+            throw new InvalidOperationException($"Windows資格情報マネージャーに必要な認証情報が登録されていません: {string.Join(", ", missingNames)}");
         }
 
-        var loadedCount =
-            _provider.LoadIntoCurrentProcess();
+        var loadedCount = _provider.LoadIntoCurrentProcess();
 
-        writeLog(
-            "[OK] Windows資格情報マネージャーから" +
-            $"{loadedCount}項目を読み込みました。");
+        writeLog($"[OK] Windows資格情報マネージャーから{loadedCount}項目を読み込みました。");
 
         return loadedCount;
     }

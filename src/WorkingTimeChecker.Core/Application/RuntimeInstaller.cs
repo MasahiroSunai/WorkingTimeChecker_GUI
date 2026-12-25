@@ -26,15 +26,12 @@ public sealed class RuntimeInstaller
     /// <summary>
     /// 同一Windowsユーザー内でRuntime更新の多重実行を防止するMutex名です。
     /// </summary>
-    private const string InstallMutexName =
-        @"Local\PERSOL_CROSS_TECHNOLOGY_" +
-        "WorkingTimeChecker_RuntimeInstall";
+    private static string InstallMutexName => $@"Local\{ApplicationPaths.CompanyName}.WorkingTimeChecker.RuntimeInstall";
 
     /// <summary>
     /// 展開済みRuntime内へ保存するマニフェストのファイル名です。
     /// </summary>
-    private const string InstalledManifestFileName =
-        "installed-runtime.json";
+    private const string InstalledManifestFileName = "installed-runtime.json";
 
     /// <summary>
     /// マニフェストとRuntime状態を読み込む際のJSON設定です。
@@ -80,56 +77,29 @@ public sealed class RuntimeInstaller
     /// <exception cref="IOException">
     /// Runtimeフォルダーを移動できない場合に発生します。
     /// </exception>
-    public RuntimeInstallResult InstallOrUpdate(
-        string manifestFilePath,
-        string archiveFilePath,
-        Action<string>? writeLog = null)
+    public RuntimeInstallResult InstallOrUpdate(string manifestFilePath, string archiveFilePath, Action<string>? writeLog = null)
     {
-        writeLog ??=
-            _ => { };
+        writeLog ??= _ => { };
 
         ApplicationDataInitializer.CreateDirectories();
+        ValidateInputFile(manifestFilePath, "Runtimeマニフェスト");
+        ValidateInputFile(archiveFilePath, "Runtime ZIP");
 
-        ValidateInputFile(
-            manifestFilePath,
-            "Runtimeマニフェスト");
+        var manifest = ReadManifest(manifestFilePath);
+        ValidateManifest(manifest, archiveFilePath);
 
-        ValidateInputFile(
-            archiveFilePath,
-            "Runtime ZIP");
-
-        var manifest =
-            ReadManifest(
-                manifestFilePath);
-
-        ValidateManifest(
-            manifest,
-            archiveFilePath);
-
-        using var mutex =
-            new Mutex(
-                initiallyOwned: false,
-                name: InstallMutexName);
-
-        var lockAcquired =
-            false;
+        using var mutex = new Mutex(initiallyOwned: false, name: InstallMutexName);
+        var lockAcquired = false;
 
         try
         {
-            lockAcquired =
-                mutex.WaitOne(
-                    TimeSpan.FromSeconds(30));
-
+            lockAcquired = mutex.WaitOne(TimeSpan.FromSeconds(30));
             if (!lockAcquired)
             {
-                throw new TimeoutException(
-                    "Runtimeの更新処理が使用中です。");
+                throw new TimeoutException("Runtimeの更新処理が使用中です。");
             }
 
-            return InstallOrUpdateCore(
-                manifest,
-                archiveFilePath,
-                writeLog);
+            return InstallOrUpdateCore(manifest, archiveFilePath, writeLog);
         }
         finally
         {
@@ -140,213 +110,112 @@ public sealed class RuntimeInstaller
         }
     }
 
-    private static RuntimeInstallResult InstallOrUpdateCore(
-        RuntimeManifest manifest,
-        string archiveFilePath,
-        Action<string> writeLog)
+    private static RuntimeInstallResult InstallOrUpdateCore(RuntimeManifest manifest, string archiveFilePath, Action<string> writeLog)
     {
-        var resolver =
-            new RuntimeResolver();
+        var resolver = new RuntimeResolver();
+        ActiveRuntimeState? currentState = null;
 
-        ActiveRuntimeState? currentState =
-            null;
-
-        if (File.Exists(
-                ApplicationPaths.ActiveRuntimeFilePath))
+        if (File.Exists(ApplicationPaths.ActiveRuntimeFilePath))
         {
-            currentState =
-                resolver.GetActiveState();
+            currentState = resolver.GetActiveState();
         }
 
-        var targetRuntimeDirectory =
-            RuntimeResolver.GetRuntimeDirectory(
-                manifest.RuntimeVersion);
+        var targetRuntimeDirectory = RuntimeResolver.GetRuntimeDirectory(manifest.RuntimeVersion);
 
-        var targetCliPath =
-            Path.Combine(
-                targetRuntimeDirectory,
-                manifest.EntryPoint);
+        var targetCliPath = Path.Combine(targetRuntimeDirectory, manifest.EntryPoint);
 
-        if (IsAlreadyInstalled(
-                targetRuntimeDirectory,
-                targetCliPath,
-                manifest))
+        if (IsAlreadyInstalled(targetRuntimeDirectory, targetCliPath, manifest))
         {
-            writeLog(
-                "[OK] 導入済みRuntimeを使用します: " +
-                manifest.RuntimeVersion);
-
-            ActivateRuntime(
-                manifest,
-                currentState);
+            writeLog($"[OK] 導入済みRuntimeを使用します: {manifest.RuntimeVersion}");
+            ActivateRuntime(manifest, currentState);
 
             return new RuntimeInstallResult(
-                RuntimeVersion:
-                    manifest.RuntimeVersion,
-                RuntimeDirectory:
-                    targetRuntimeDirectory,
-                CliExecutablePath:
-                    targetCliPath,
-                Status:
-                    RuntimeInstallStatus.AlreadyInstalled);
+                RuntimeVersion: manifest.RuntimeVersion,
+                RuntimeDirectory: targetRuntimeDirectory,
+                CliExecutablePath: targetCliPath,
+                Status: RuntimeInstallStatus.AlreadyInstalled);
         }
 
-        var temporaryDirectory =
-            Path.Combine(
-                ApplicationPaths.TemporaryDirectory,
-                "runtime-install-" +
-                Guid.NewGuid().ToString("N"));
-
-        Directory.CreateDirectory(
-            temporaryDirectory);
+        var temporaryDirectory = Path.Combine(ApplicationPaths.TemporaryDirectory, $"runtime-install-{Guid.NewGuid().ToString("N")}");
+        Directory.CreateDirectory(temporaryDirectory);
 
         try
         {
-            writeLog(
-                "[INFO] Runtimeを一時フォルダーへ展開します。");
+            writeLog("[INFO] Runtimeを一時フォルダーへ展開します。");
 
-            ExtractArchiveSafely(
-                archiveFilePath,
-                temporaryDirectory);
+            ExtractArchiveSafely(archiveFilePath, temporaryDirectory);
+            var temporaryCliPath = Path.Combine(temporaryDirectory, manifest.EntryPoint);
+            ValidateCliFile(temporaryCliPath);
 
-            var temporaryCliPath =
-                Path.Combine(
-                    temporaryDirectory,
-                    manifest.EntryPoint);
+            RunRuntimeCheck(temporaryCliPath, writeLog);
 
-            ValidateCliFile(
-                temporaryCliPath);
+            WriteInstalledManifest(temporaryDirectory, manifest);
 
-            RunRuntimeCheck(
-                temporaryCliPath,
-                writeLog);
-
-            WriteInstalledManifest(
-                temporaryDirectory,
-                manifest);
-
-            if (Directory.Exists(
-                    targetRuntimeDirectory))
+            if (Directory.Exists(targetRuntimeDirectory))
             {
-                Directory.Delete(
-                    targetRuntimeDirectory,
-                    recursive: true);
+                Directory.Delete(targetRuntimeDirectory, recursive: true);
             }
 
-            MoveDirectoryWithRetry(
-                temporaryDirectory,
-                targetRuntimeDirectory);
+            MoveDirectoryWithRetry(temporaryDirectory, targetRuntimeDirectory);
+            ActivateRuntime(manifest, currentState);
 
-            ActivateRuntime(
-                manifest,
-                currentState);
+            var status = currentState is null ? RuntimeInstallStatus.Installed : RuntimeInstallStatus.Updated;
 
-            var status =
-                currentState is null
-                    ? RuntimeInstallStatus.Installed
-                    : RuntimeInstallStatus.Updated;
+            writeLog($"[OK] Runtimeを有効化しました: {manifest.RuntimeVersion}");
 
-            writeLog(
-                "[OK] Runtimeを有効化しました: " +
-                manifest.RuntimeVersion);
-
-            DeleteOldRuntimeDirectories(
-                ApplicationPaths.RuntimeDirectory,
-                manifest.RuntimeVersion,
-                writeLog);
+            DeleteOldRuntimeDirectories(ApplicationPaths.RuntimeDirectory, manifest.RuntimeVersion, writeLog);
 
             return new RuntimeInstallResult(
-                RuntimeVersion:
-                    manifest.RuntimeVersion,
-                RuntimeDirectory:
-                    targetRuntimeDirectory,
-                CliExecutablePath:
-                    targetCliPath,
-                Status:
-                    status);
+                RuntimeVersion: manifest.RuntimeVersion,
+                RuntimeDirectory: targetRuntimeDirectory,
+                CliExecutablePath: targetCliPath,
+                Status: status);
         }
         finally
         {
-            if (Directory.Exists(
-                    temporaryDirectory))
+            if (Directory.Exists(temporaryDirectory))
             {
-                TryDeleteDirectory(
-                    temporaryDirectory);
+                TryDeleteDirectory(temporaryDirectory);
             }
         }
     }
 
-    private static RuntimeManifest ReadManifest(
-        string manifestFilePath)
+    private static RuntimeManifest ReadManifest(string manifestFilePath)
     {
-        var json =
-            File.ReadAllText(
-                manifestFilePath,
-                Encoding.UTF8);
+        var json = File.ReadAllText(manifestFilePath, Encoding.UTF8);
+        var manifest = JsonSerializer.Deserialize<RuntimeManifest>(json, ReadJsonOptions);
 
-        var manifest =
-            JsonSerializer.Deserialize<RuntimeManifest>(
-                json,
-                ReadJsonOptions);
-
-        return manifest
-            ?? throw new InvalidDataException(
-                "Runtimeマニフェストを読み取れません。");
+        return manifest ?? throw new InvalidDataException("Runtimeマニフェストを読み取れません。");
     }
 
-    private static void ValidateManifest(
-        RuntimeManifest manifest,
-        string archiveFilePath)
+    private static void ValidateManifest(RuntimeManifest manifest, string archiveFilePath)
     {
-        if (manifest.SchemaVersion !=
-            SupportedSchemaVersion)
+        if (manifest.SchemaVersion != SupportedSchemaVersion)
         {
-            throw new InvalidDataException(
-                "未対応のRuntimeマニフェストです。" +
-                $" SchemaVersion={manifest.SchemaVersion}");
+            throw new InvalidDataException($"未対応のRuntimeマニフェストです。 SchemaVersion={manifest.SchemaVersion}");
         }
 
-        RuntimeResolver.ValidateRuntimeVersion(
-            manifest.RuntimeVersion);
+        RuntimeResolver.ValidateRuntimeVersion(manifest.RuntimeVersion);
 
-        if (string.IsNullOrWhiteSpace(
-                manifest.EntryPoint) ||
-            !string.Equals(
-                Path.GetFileName(
-                    manifest.EntryPoint),
-                manifest.EntryPoint,
-                StringComparison.Ordinal))
+        if (string.IsNullOrWhiteSpace(manifest.EntryPoint) ||
+            !string.Equals(Path.GetFileName(manifest.EntryPoint), manifest.EntryPoint, StringComparison.Ordinal))
         {
-            throw new InvalidDataException(
-                "RuntimeのEntryPointが不正です。");
+            throw new InvalidDataException("RuntimeのEntryPointが不正です。");
         }
 
-        if (string.IsNullOrWhiteSpace(
-                manifest.ArchiveFileName))
+        if (string.IsNullOrWhiteSpace(manifest.ArchiveFileName))
         {
-            throw new InvalidDataException(
-                "RuntimeのArchiveFileNameが空です。");
+            throw new InvalidDataException("RuntimeのArchiveFileNameが空です。");
         }
 
-        if (!string.Equals(
-                Path.GetFileName(
-                    archiveFilePath),
-                manifest.ArchiveFileName,
-                StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(Path.GetFileName(archiveFilePath), manifest.ArchiveFileName, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidDataException(
-                "Runtime ZIPのファイル名が" +
-                "マニフェストと一致しません。");
+            throw new InvalidDataException("Runtime ZIPのファイル名がマニフェストと一致しません。");
         }
 
-        var actualHash =
-            CalculateSha256(
-                archiveFilePath);
+        var actualHash = CalculateSha256(archiveFilePath);
 
-        if (!string.Equals(
-                actualHash,
-                manifest.ArchiveSha256,
-                StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(actualHash, manifest.ArchiveSha256, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidDataException(
                 "Runtime ZIPのSHA-256が一致しません。" +
@@ -357,181 +226,101 @@ public sealed class RuntimeInstaller
         }
     }
 
-    private static void ExtractArchiveSafely(
-        string archiveFilePath,
-        string destinationDirectory)
+    private static void ExtractArchiveSafely(string archiveFilePath, string destinationDirectory)
     {
-        var destinationRoot =
-            Path.GetFullPath(
-                destinationDirectory)
-            .TrimEnd(
-                Path.DirectorySeparatorChar,
-                Path.AltDirectorySeparatorChar) +
-            Path.DirectorySeparatorChar;
+        var destinationRoot = Path.GetFullPath(destinationDirectory)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) +
+                Path.DirectorySeparatorChar;
 
-        using var archive =
-            ZipFile.OpenRead(
-                archiveFilePath);
+        using var archive = ZipFile.OpenRead(archiveFilePath);
 
         foreach (var entry in archive.Entries)
         {
-            var destinationPath =
-                Path.GetFullPath(
-                    Path.Combine(
-                        destinationDirectory,
-                        entry.FullName));
+            var destinationPath = Path.GetFullPath(Path.Combine(destinationDirectory, entry.FullName));
 
-            if (!destinationPath.StartsWith(
-                    destinationRoot,
-                    StringComparison.OrdinalIgnoreCase))
+            if (!destinationPath.StartsWith(destinationRoot, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidDataException(
-                    "Runtime ZIPに不正なパスがあります: " +
-                    entry.FullName);
+                throw new InvalidDataException($"Runtime ZIPに不正なパスがあります: {entry.FullName}");
             }
 
-            if (string.IsNullOrEmpty(
-                    entry.Name))
+            if (string.IsNullOrEmpty(entry.Name))
             {
-                Directory.CreateDirectory(
-                    destinationPath);
-
+                Directory.CreateDirectory(destinationPath);
                 continue;
             }
 
-            var parentDirectory =
-                Path.GetDirectoryName(
-                    destinationPath);
+            var parentDirectory = Path.GetDirectoryName(destinationPath);
 
-            if (!string.IsNullOrWhiteSpace(
-                    parentDirectory))
+            if (!string.IsNullOrWhiteSpace(parentDirectory))
             {
-                Directory.CreateDirectory(
-                    parentDirectory);
+                Directory.CreateDirectory(parentDirectory);
             }
 
-            entry.ExtractToFile(
-                destinationPath,
-                overwrite: true);
+            entry.ExtractToFile(destinationPath, overwrite: true);
         }
     }
 
-    private static void RunRuntimeCheck(
-        string cliExecutablePath,
-        Action<string> writeLog)
+    private static void RunRuntimeCheck(string cliExecutablePath, Action<string> writeLog)
     {
-        var startInfo =
-            new ProcessStartInfo
-            {
-                FileName =
-                    cliExecutablePath,
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = cliExecutablePath,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
 
-                UseShellExecute =
-                    false,
+        startInfo.ArgumentList.Add("--runtime-check");
+        startInfo.ArgumentList.Add("--log-directory");
+        startInfo.ArgumentList.Add(ApplicationPaths.LogDirectory);
 
-                RedirectStandardOutput =
-                    true,
-
-                RedirectStandardError =
-                    true,
-
-                CreateNoWindow =
-                    true,
-
-                StandardOutputEncoding =
-                    Encoding.UTF8,
-
-                StandardErrorEncoding =
-                    Encoding.UTF8,
-            };
-
-        startInfo.ArgumentList.Add(
-            "--runtime-check");
-
-        startInfo.ArgumentList.Add(
-            "--log-directory");
-
-        startInfo.ArgumentList.Add(
-            ApplicationPaths.LogDirectory);
-
-        using var process =
-            Process.Start(startInfo)
-            ?? throw new InvalidOperationException(
-                "RuntimeのCLIを起動できません。");
-
-        var standardOutput =
-            process.StandardOutput.ReadToEnd();
-
-        var standardError =
-            process.StandardError.ReadToEnd();
-
+        using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("RuntimeのCLIを起動できません。");
+        var standardOutput = process.StandardOutput.ReadToEnd();
+        var standardError = process.StandardError.ReadToEnd();
         process.WaitForExit();
 
-        foreach (var line in
-                 SplitOutputLines(
-                     standardOutput))
+        foreach (var line in SplitOutputLines(standardOutput))
         {
             writeLog(line);
         }
 
-        foreach (var line in
-                 SplitOutputLines(
-                     standardError))
+        foreach (var line in SplitOutputLines(standardError))
         {
             writeLog(line);
         }
 
         if (process.ExitCode != 0)
         {
-            throw new InvalidOperationException(
-                "Runtime確認に失敗しました。" +
-                $" 終了コード: {process.ExitCode}");
+            throw new InvalidOperationException($"Runtime確認に失敗しました。 終了コード: {process.ExitCode}");
         }
     }
 
-    private static bool IsAlreadyInstalled(
-        string runtimeDirectory,
-        string cliExecutablePath,
-        RuntimeManifest manifest)
+    private static bool IsAlreadyInstalled(string runtimeDirectory, string cliExecutablePath, RuntimeManifest manifest)
     {
-        if (!Directory.Exists(
-                runtimeDirectory) ||
-            !File.Exists(
-                cliExecutablePath))
+        if (!Directory.Exists(runtimeDirectory) ||
+            !File.Exists(cliExecutablePath))
         {
             return false;
         }
 
-        var installedManifestPath =
-            Path.Combine(
-                runtimeDirectory,
-                InstalledManifestFileName);
+        var installedManifestPath = Path.Combine(runtimeDirectory, InstalledManifestFileName);
 
-        if (!File.Exists(
-                installedManifestPath))
+        if (!File.Exists(installedManifestPath))
         {
             return false;
         }
 
         try
         {
-            var installedManifest =
-                ReadManifest(
-                    installedManifestPath);
+            var installedManifest = ReadManifest(installedManifestPath);
 
             return
-                string.Equals(
-                    installedManifest.RuntimeVersion,
-                    manifest.RuntimeVersion,
-                    StringComparison.Ordinal) &&
-                string.Equals(
-                    installedManifest.ArchiveSha256,
-                    manifest.ArchiveSha256,
-                    StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(
-                    installedManifest.EntryPoint,
-                    manifest.EntryPoint,
-                    StringComparison.Ordinal);
+                string.Equals(installedManifest.RuntimeVersion, manifest.RuntimeVersion, StringComparison.Ordinal) &&
+                string.Equals(installedManifest.ArchiveSha256, manifest.ArchiveSha256, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(installedManifest.EntryPoint, manifest.EntryPoint, StringComparison.Ordinal);
         }
         catch
         {
@@ -539,94 +328,48 @@ public sealed class RuntimeInstaller
         }
     }
 
-    private static void WriteInstalledManifest(
-        string runtimeDirectory,
-        RuntimeManifest manifest)
+    private static void WriteInstalledManifest(string runtimeDirectory, RuntimeManifest manifest)
     {
-        var filePath =
-            Path.Combine(
-                runtimeDirectory,
-                InstalledManifestFileName);
+        var filePath = Path.Combine(runtimeDirectory, InstalledManifestFileName);
+        var json = JsonSerializer.Serialize(manifest, WriteJsonOptions);
 
-        var json =
-            JsonSerializer.Serialize(
-                manifest,
-                WriteJsonOptions);
-
-        File.WriteAllText(
-            filePath,
-            json,
-            new UTF8Encoding(false));
+        File.WriteAllText(filePath, json, new UTF8Encoding(false));
     }
 
-    private static void ActivateRuntime(
-        RuntimeManifest manifest,
-        ActiveRuntimeState? currentState)
+    private static void ActivateRuntime(RuntimeManifest manifest, ActiveRuntimeState? currentState)
     {
-        var previousVersion =
-            currentState?.ActiveVersion;
+        var previousVersion = currentState?.ActiveVersion;
 
-        if (string.Equals(
-                previousVersion,
-                manifest.RuntimeVersion,
-                StringComparison.Ordinal))
+        if (string.Equals(previousVersion, manifest.RuntimeVersion, StringComparison.Ordinal))
         {
-            previousVersion =
-                currentState?.PreviousVersion;
+            previousVersion = currentState?.PreviousVersion;
         }
 
         var newState =
             new ActiveRuntimeState(
-                SchemaVersion:
-                    SupportedSchemaVersion,
-                ActiveVersion:
-                    manifest.RuntimeVersion,
-                PreviousVersion:
-                    previousVersion,
-                EntryPoint:
-                    manifest.EntryPoint,
-                ActivatedAtUtc:
-                    DateTimeOffset.UtcNow);
+                SchemaVersion: SupportedSchemaVersion,
+                ActiveVersion: manifest.RuntimeVersion,
+                PreviousVersion: previousVersion,
+                EntryPoint: manifest.EntryPoint,
+                ActivatedAtUtc: DateTimeOffset.UtcNow);
 
-        var json =
-            JsonSerializer.Serialize(
-                newState,
-                WriteJsonOptions);
+        var json = JsonSerializer.Serialize(newState, WriteJsonOptions);
+        Directory.CreateDirectory(ApplicationPaths.StateDirectory);
 
-        Directory.CreateDirectory(
-            ApplicationPaths.StateDirectory);
-
-        var temporaryStatePath =
-            ApplicationPaths.ActiveRuntimeFilePath +
-            ".tmp";
+        var temporaryStatePath = ApplicationPaths.ActiveRuntimeFilePath + ".tmp";
 
         try
         {
-            File.WriteAllText(
-                temporaryStatePath,
-                json,
-                new UTF8Encoding(false));
+            File.WriteAllText(temporaryStatePath, json, new UTF8Encoding(false));
 
-            var reloadedState =
-                JsonSerializer.Deserialize<ActiveRuntimeState>(
-                    File.ReadAllText(
-                        temporaryStatePath),
-                    ReadJsonOptions);
+            var reloadedState = JsonSerializer.Deserialize<ActiveRuntimeState>(File.ReadAllText(temporaryStatePath), ReadJsonOptions);
 
-            if (reloadedState is null ||
-                !string.Equals(
-                    reloadedState.ActiveVersion,
-                    manifest.RuntimeVersion,
-                    StringComparison.Ordinal))
+            if (reloadedState is null || !string.Equals(reloadedState.ActiveVersion, manifest.RuntimeVersion, StringComparison.Ordinal))
             {
-                throw new InvalidDataException(
-                    "Runtime状態ファイルの検証に失敗しました。");
+                throw new InvalidDataException("Runtime状態ファイルの検証に失敗しました。");
             }
 
-            File.Move(
-                temporaryStatePath,
-                ApplicationPaths.ActiveRuntimeFilePath,
-                overwrite: true);
+            File.Move(temporaryStatePath, ApplicationPaths.ActiveRuntimeFilePath, overwrite: true);
         }
         finally
         {
@@ -637,84 +380,52 @@ public sealed class RuntimeInstaller
         }
     }
 
-    private static string CalculateSha256(
-        string filePath)
+    private static string CalculateSha256(string filePath)
     {
-        using var stream =
-            File.OpenRead(
-                filePath);
-
-        return Convert.ToHexString(
-            SHA256.HashData(
-                stream));
+        using var stream = File.OpenRead(filePath);
+        return Convert.ToHexString(SHA256.HashData(stream));
     }
 
-    private static void ValidateCliFile(
-        string cliFilePath)
+    private static void ValidateCliFile(string cliFilePath)
     {
-        if (!File.Exists(
-                cliFilePath))
+        if (!File.Exists(cliFilePath))
         {
-            throw new FileNotFoundException(
-                "Runtime内にCLIがありません。",
-                cliFilePath);
+            throw new FileNotFoundException("Runtime内にCLIがありません。", cliFilePath);
         }
 
-        var fileInfo =
-            new FileInfo(
-                cliFilePath);
-
+        var fileInfo = new FileInfo(cliFilePath);
         if (fileInfo.Length == 0)
         {
-            throw new InvalidDataException(
-                "Runtime内のCLIが空です。");
+            throw new InvalidDataException("Runtime内のCLIが空です。");
         }
     }
 
-    private static void ValidateInputFile(
-        string filePath,
-        string displayName)
+    private static void ValidateInputFile(string filePath, string displayName)
     {
-        if (string.IsNullOrWhiteSpace(
-                filePath))
+        if (string.IsNullOrWhiteSpace(filePath))
         {
-            throw new ArgumentException(
-                $"{displayName}のパスが空です。",
-                nameof(filePath));
+            throw new ArgumentException($"{displayName}のパスが空です。", nameof(filePath));
         }
 
-        if (!File.Exists(
-                filePath))
+        if (!File.Exists(filePath))
         {
-            throw new FileNotFoundException(
-                $"{displayName}が見つかりません。",
-                filePath);
+            throw new FileNotFoundException($"{displayName}が見つかりません。", filePath);
         }
     }
 
-    private static IReadOnlyList<string> SplitOutputLines(
-        string output)
+    private static IReadOnlyList<string> SplitOutputLines(string output)
     {
         return output
-            .Replace(
-                "\r\n",
-                "\n")
-            .Replace(
-                '\r',
-                '\n')
-            .Split(
-                '\n',
-                StringSplitOptions.RemoveEmptyEntries);
+            .Replace("\r\n", "\n")
+            .Replace('\r', '\n')
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries);
     }
 
-    private static void TryDeleteDirectory(
-        string directory)
+    private static void TryDeleteDirectory(string directory)
     {
         try
         {
-            Directory.Delete(
-                directory,
-                recursive: true);
+            Directory.Delete(directory, recursive: true);
         }
         catch (IOException)
         {
@@ -733,56 +444,37 @@ public sealed class RuntimeInstaller
     /// <param name="destinationDirectory">
     /// 移動先のRuntimeフォルダーです。
     /// </param>
-    private static void MoveDirectoryWithRetry(
-        string sourceDirectory,
-        string destinationDirectory)
+    private static void MoveDirectoryWithRetry(string sourceDirectory, string destinationDirectory)
     {
         const int maximumAttempts = 20;
         const int retryIntervalMilliseconds = 500;
 
-        var destinationParentDirectory =
-            Path.GetDirectoryName(
-                destinationDirectory);
-
-        if (string.IsNullOrWhiteSpace(
-                destinationParentDirectory))
+        var destinationParentDirectory = Path.GetDirectoryName(destinationDirectory);
+        if (string.IsNullOrWhiteSpace(destinationParentDirectory))
         {
-            throw new InvalidOperationException(
-                "Runtimeの移動先親フォルダーを取得できません。");
+            throw new InvalidOperationException("Runtimeの移動先親フォルダーを取得できません。");
         }
 
-        Directory.CreateDirectory(
-            destinationParentDirectory);
+        Directory.CreateDirectory(destinationParentDirectory);
 
         Exception? lastException = null;
 
-        for (var attempt = 1;
-             attempt <= maximumAttempts;
-             attempt++)
+        for (var attempt = 1; attempt <= maximumAttempts; attempt++)
         {
             try
             {
-                Directory.Move(
-                    sourceDirectory,
-                    destinationDirectory);
-
+                Directory.Move(sourceDirectory, destinationDirectory);
                 return;
             }
-            catch (IOException exception)
-                when (attempt < maximumAttempts)
+            catch (IOException exception) when (attempt < maximumAttempts)
             {
                 lastException = exception;
-
-                Thread.Sleep(
-                    retryIntervalMilliseconds);
+                Thread.Sleep(retryIntervalMilliseconds);
             }
-            catch (UnauthorizedAccessException exception)
-                when (attempt < maximumAttempts)
+            catch (UnauthorizedAccessException exception) when (attempt < maximumAttempts)
             {
                 lastException = exception;
-
-                Thread.Sleep(
-                    retryIntervalMilliseconds);
+                Thread.Sleep(retryIntervalMilliseconds);
             }
         }
 
@@ -802,68 +494,42 @@ public sealed class RuntimeInstaller
     /// フォルダー名を<see cref="Version"/>として解析できるものだけを対象とし、
     /// 削除失敗は警告ログに記録して処理を継続します。
     /// </remarks>
-    private static void DeleteOldRuntimeDirectories(
-        string runtimeRootDirectory,
-        string activeRuntimeVersion,
-        Action<string> writeLog)
+    private static void DeleteOldRuntimeDirectories(string runtimeRootDirectory, string activeRuntimeVersion, Action<string> writeLog)
     {
-        if (!Directory.Exists(
-                runtimeRootDirectory))
+        if (!Directory.Exists(runtimeRootDirectory))
         {
             return;
         }
 
-        foreach (var directory in
-                 Directory.EnumerateDirectories(
-                     runtimeRootDirectory))
+        foreach (var directory in Directory.EnumerateDirectories(runtimeRootDirectory))
         {
-            var directoryName =
-                Path.GetFileName(
-                    directory);
+            var directoryName = Path.GetFileName(directory);
 
             // 現在有効なRuntimeは残します。
-            if (string.Equals(
-                    directoryName,
-                    activeRuntimeVersion,
-                    StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(directoryName, activeRuntimeVersion, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
             // 1.0.14のようなバージョンフォルダーだけ削除します。
             // バージョンとして解析できないフォルダーは誤削除防止のため対象外とします。
-            if (!Version.TryParse(
-                    directoryName,
-                    out _))
+            if (!Version.TryParse(directoryName, out _))
             {
                 continue;
             }
 
             try
             {
-                Directory.Delete(
-                    directory,
-                    recursive: true);
-
-                writeLog(
-                    "[OK] 旧Runtimeを削除しました: " +
-                    directoryName);
+                Directory.Delete(directory, recursive: true);
+                writeLog($"[OK] 旧Runtimeを削除しました: {directoryName}");
             }
             catch (IOException exception)
             {
-                writeLog(
-                    "[WARN] 旧Runtimeを削除できませんでした: " +
-                    directoryName +
-                    " / " +
-                    exception.Message);
+                writeLog($"[WARN] 旧Runtimeを削除できませんでした: {directoryName} / {exception.Message}");
             }
             catch (UnauthorizedAccessException exception)
             {
-                writeLog(
-                    "[WARN] 旧Runtimeを削除できませんでした: " +
-                    directoryName +
-                    " / " +
-                    exception.Message);
+                writeLog($"[WARN] 旧Runtimeを削除できませんでした: {directoryName} / {exception.Message}");
             }
         }
     }

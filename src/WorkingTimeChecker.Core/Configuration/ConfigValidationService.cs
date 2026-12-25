@@ -32,125 +32,55 @@ public sealed class ConfigValidationService
     /// </remarks>
     /// <param name="configFilePath">検証するconfig.yamlのパスです。</param>
     /// <returns>検出したエラーを格納した検証結果です。</returns>
-    public ConfigValidationResult ValidateFile(
-        string configFilePath)
+    public ConfigValidationResult ValidateFile(string configFilePath)
     {
-        var errors =
-            new List<string>();
+        var errors = new List<string>();
 
         if (!File.Exists(configFilePath))
         {
-            errors.Add(
-                "config.yamlが見つかりません。");
-
-            return new ConfigValidationResult(
-                errors);
+            errors.Add("config.yamlが見つかりません。");
+            return new ConfigValidationResult(errors);
         }
 
-        ValidateRequiredValue(
-            configFilePath,
-            "system",
-            "target_month",
-            "対象年月",
-            errors);
+        ValidateRequiredValue(configFilePath, "system", "target_month", "対象年月", errors);
+        ValidateBooleanValue(configFilePath, "system", "dry_run", "実行モード", errors);
+        ValidateAbsoluteUri(configFilePath, "rocketchat", "url", "Rocket.Chat URL", errors);
 
-        ValidateBooleanValue(
-            configFilePath,
-            "system",
-            "dry_run",
-            "実行モード",
-            errors);
-
-        ValidateBooleanValue(
-            configFilePath,
-            "system",
-            "send_mail",
-            "メール送信設定",
-            errors);
-
-        ValidateAbsoluteUri(
-            configFilePath,
-            "rocketchat",
-            "url",
-            "Rocket.Chat URL",
-            errors);
-
-        return new ConfigValidationResult(
-            errors);
+        return new ConfigValidationResult(errors);
     }
 
-    private void ValidateRequiredValue(
-        string configFilePath,
-        string sectionName,
-        string keyName,
-        string displayName,
-        ICollection<string> errors)
+    private void ValidateRequiredValue(string configFilePath, string sectionName, string keyName, string displayName, ICollection<string> errors)
     {
-        var value =
-            _configFileService.ReadScalar(
-                configFilePath,
-                sectionName,
-                keyName);
+        var value = _configFileService.ReadScalar(configFilePath, sectionName, keyName);
 
         if (string.IsNullOrWhiteSpace(value))
         {
-            errors.Add(
-                $"{displayName}が入力されていません。");
+            errors.Add($"{displayName}が入力されていません。");
         }
     }
 
-    private void ValidateBooleanValue(
-        string configFilePath,
-        string sectionName,
-        string keyName,
-        string displayName,
-        ICollection<string> errors)
+    private void ValidateBooleanValue(string configFilePath, string sectionName, string keyName, string displayName, ICollection<string> errors)
     {
-        var value =
-            _configFileService.ReadScalar(
-                configFilePath,
-                sectionName,
-                keyName);
-
-        if (!bool.TryParse(
-                value,
-                out _))
+        var value = _configFileService.ReadScalar(configFilePath, sectionName, keyName);
+        if (!bool.TryParse(value, out _))
         {
-            errors.Add(
-                $"{displayName}はtrueまたはfalseで指定してください。");
+            errors.Add($"{displayName}はtrueまたはfalseで指定してください。");
         }
     }
 
-    private void ValidateAbsoluteUri(
-        string configFilePath,
-        string sectionName,
-        string keyName,
-        string displayName,
-        ICollection<string> errors)
+    private void ValidateAbsoluteUri(string configFilePath, string sectionName, string keyName, string displayName, ICollection<string> errors)
     {
-        var value =
-            _configFileService.ReadScalar(
-                configFilePath,
-                sectionName,
-                keyName);
-
+        var value = _configFileService.ReadScalar(configFilePath, sectionName, keyName);
         if (string.IsNullOrWhiteSpace(value))
         {
-            errors.Add(
-                $"{displayName}が入力されていません。");
-
+            errors.Add($"{displayName}が入力されていません。");
             return;
         }
 
-        if (!Uri.TryCreate(
-                value,
-                UriKind.Absolute,
-                out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttp &&
-             uri.Scheme != Uri.UriSchemeHttps))
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
         {
-            errors.Add(
-                $"{displayName}の形式が正しくありません。");
+            errors.Add($"{displayName}の形式が正しくありません。");
         }
     }
 }

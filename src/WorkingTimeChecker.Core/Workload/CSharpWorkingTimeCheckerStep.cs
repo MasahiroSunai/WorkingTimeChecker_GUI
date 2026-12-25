@@ -24,17 +24,6 @@ namespace WorkingTimeChecker.Core.Workload;
 public sealed class CSharpWorkingTimeCheckerStep
 {
     /// <summary>
-    /// 工数一覧表の日別工数開始列です。M列を1日として扱います。
-    /// </summary>
-    private const int WorkDayFirstColumn = 13;
-
-    /// <summary>
-    /// 工数一覧表の日別工数終了列です。AQ列を31日として扱います。
-    /// AR列の合計値は対象外です。
-    /// </summary>
-    private const int WorkDayLastColumn = 43;
-
-    /// <summary>
     /// 対象年月、入力ファイル、Confluence設定を読み取るサービスです。
     /// </summary>
     private readonly ConfigFileService _configFileService = new();
@@ -72,10 +61,7 @@ public sealed class CSharpWorkingTimeCheckerStep
     /// <exception cref="OperationCanceledException">
     /// 処理がキャンセルされた場合に発生します。
     /// </exception>
-    public async Task<int> RunAsync(
-        string configPath,
-        Action<string> writeLog,
-        CancellationToken cancellationToken)
+    public async Task<int> RunAsync(string configPath, Action<string> writeLog, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
         ArgumentNullException.ThrowIfNull(writeLog);
@@ -136,9 +122,7 @@ public sealed class CSharpWorkingTimeCheckerStep
         DeleteOldTemporaryReports(reportDirectory, writeLog);
         var reportPath = ApplicationPaths.GetReportHtmlPath(targetMonth.Year, targetMonth.Month);
         var temporaryReportPath = reportPath + ".tmp";
-        await File.WriteAllTextAsync(temporaryReportPath, htmlBody,
-            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-            cancellationToken);
+        await File.WriteAllTextAsync(temporaryReportPath, htmlBody, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken);
         File.Move(temporaryReportPath, reportPath, overwrite: true);
         writeLog($"[OK] 差異HTMLレポートを保存しました: {reportPath}");
         DeleteOldHtmlReports(reportDirectory, keepCount: 12, writeLog);
@@ -198,17 +182,9 @@ public sealed class CSharpWorkingTimeCheckerStep
         }
 
         var obsoleteFiles =
-            Directory
-                .EnumerateFiles(
-                    reportDirectory,
-                    "WorkingTimeChecker_*.html",
-                    SearchOption.TopDirectoryOnly)
-                .Select(
-                    path =>
-                        new FileInfo(path))
-                .OrderByDescending(
-                    file =>
-                        file.Name)
+            Directory.EnumerateFiles(reportDirectory, "WorkingTimeChecker_*.html", SearchOption.TopDirectoryOnly)
+                .Select(path => new FileInfo(path))
+                .OrderByDescending(file => file.Name)
                 .Skip(keepCount)
                 .ToArray();
 
@@ -247,12 +223,7 @@ public sealed class CSharpWorkingTimeCheckerStep
         }
 
         var deletionThreshold = DateTime.Now.AddDays(-7);
-
-        var temporaryReportPaths =
-            Directory.EnumerateFiles(
-                reportDirectory,
-                "WorkingTimeChecker_*.html.tmp",
-                SearchOption.TopDirectoryOnly);
+        var temporaryReportPaths = Directory.EnumerateFiles(reportDirectory, "WorkingTimeChecker_*.html.tmp", SearchOption.TopDirectoryOnly);
 
         foreach (var temporaryReportPath in temporaryReportPaths)
         {
@@ -328,14 +299,34 @@ public sealed class CSharpWorkingTimeCheckerStep
 
             members[employeeNumber] = isInternalWorkTarget;
 
-            if (TryGetCsvValue(parts, employeeNameIndex, out var employeeName) &&
-                !string.IsNullOrWhiteSpace(employeeName))
+            if (TryGetCsvValue(parts, employeeNameIndex, out var employeeName) && !string.IsNullOrWhiteSpace(employeeName))
             {
                 names[employeeNumber] = employeeName.Trim();
             }
         }
 
         return (members, names);
+    }
+
+    /// <summary>
+    /// 社員マスタから比較対象社員の社員番号一覧を取得します。
+    /// </summary>
+    /// <param name="path">CP932形式の社員マスタCSVのパスです。</param>
+    /// <returns>重複を除いた社員番号一覧です。</returns>
+    /// <exception cref="InvalidDataException">
+    /// 比較対象社員が存在しない場合に発生します。
+    /// </exception>
+    internal static IReadOnlyList<string> ReadCheckMemberNumbers(string path)
+    {
+        var (members, _) = ReadCheckMembers(path);
+        var employeeNumbers = members.Keys.OrderBy(number => number, StringComparer.Ordinal).ToArray();
+
+        if (employeeNumbers.Length == 0)
+        {
+            throw new InvalidDataException("社員マスタに比較対象=TRUEの社員が存在しません。");
+        }
+
+        return employeeNumbers;
     }
 
     /// <summary>
@@ -349,7 +340,6 @@ public sealed class CSharpWorkingTimeCheckerStep
         for (var index = 0; index < headers.Count; index++)
         {
             var header = headers[index].Trim();
-
             if (candidates.Any(candidate => string.Equals(header, candidate, StringComparison.OrdinalIgnoreCase)))
             {
                 return index;
@@ -400,7 +390,10 @@ public sealed class CSharpWorkingTimeCheckerStep
                 var prj = parts[0].Trim();
                 var task = parts[1].Trim();
                 var web = parts[2].Replace("社内PJT-", "").Trim();
-                if (string.Equals(prj, "社内工数", StringComparison.OrdinalIgnoreCase)) localTasks.Add(web);
+
+                if (string.Equals(prj, "社内工数", StringComparison.OrdinalIgnoreCase))
+                    localTasks.Add(web);
+
                 var key = string.IsNullOrEmpty(task) ? prj : $"{prj}-{task}";
                 w2web[key] = web;
                 web2w[web] = key;
@@ -429,7 +422,7 @@ public sealed class CSharpWorkingTimeCheckerStep
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var doc = SpreadsheetDocument.Open(stream, false);
         var wbPart = doc.WorkbookPart ?? throw new InvalidOperationException("WorkbookPartが見つかりません。");
-        var wsPart = ExcelCellReader.GetWorksheetPart(wbPart, "工数一覧表");
+        var wsPart = ExcelCellReader.GetWorksheetPart(wbPart, ExcelLayouts.WorkList.SheetName);
 
         var sheetData = wsPart.Worksheet?.GetFirstChild<DocumentFormat.OpenXml.Spreadsheet.SheetData>();
         if (sheetData is null) return (workload, names);
@@ -437,24 +430,24 @@ public sealed class CSharpWorkingTimeCheckerStep
         foreach (var row in sheetData.Elements<DocumentFormat.OpenXml.Spreadsheet.Row>())
         {
             var rowIndex = row.RowIndex?.Value ?? 0;
-            if (rowIndex < 7) continue;
+            if (rowIndex < ExcelLayouts.WorkList.FirstDataRow) continue;
 
-            var empId = NormalizeEmpId(ExcelCellReader.GetCellText(wbPart, ExcelCellReader.GetCell(wsPart, rowIndex, 2)));
-            var name = ExcelCellReader.GetCellText(wbPart, ExcelCellReader.GetCell(wsPart, rowIndex, 3));
+            var empId = NormalizeEmpId(ExcelCellReader.GetCellText(wbPart, ExcelCellReader.GetCell(wsPart, rowIndex, ExcelLayouts.WorkList.EmployeeNumberColumn)));
+            var name = ExcelCellReader.GetCellText(wbPart, ExcelCellReader.GetCell(wsPart, rowIndex, ExcelLayouts.WorkList.EmployeeNameColumn));
             if (string.IsNullOrWhiteSpace(empId)) continue;
 
             names[empId] = name;
-            var project = ExcelCellReader.GetCellText(wbPart, ExcelCellReader.GetCell(wsPart, rowIndex, 9));
-            var task = ExcelCellReader.GetCellText(wbPart, ExcelCellReader.GetCell(wsPart, rowIndex, 10));
+            var project = ExcelCellReader.GetCellText(wbPart, ExcelCellReader.GetCell(wsPart, rowIndex, ExcelLayouts.WorkList.ProjectColumn));
+            var task = ExcelCellReader.GetCellText(wbPart, ExcelCellReader.GetCell(wsPart, rowIndex, ExcelLayouts.WorkList.TaskColumn));
             if (project.StartsWith("休憩", StringComparison.Ordinal)) continue;
 
             var key = string.IsNullOrWhiteSpace(task) ? project : $"{project}-{task}";
             if (!workload.ContainsKey(empId)) workload[empId] = new(StringComparer.OrdinalIgnoreCase);
             if (!workload[empId].ContainsKey(key)) workload[empId][key] = new();
 
-            for (var col = WorkDayFirstColumn; col <= WorkDayLastColumn; col++)
+            for (var col = ExcelLayouts.WorkList.FirstDayColumn; col <= ExcelLayouts.WorkList.LastDayColumn; col++)
             {
-                var day = col - WorkDayFirstColumn + 1;
+                var day = col - ExcelLayouts.WorkList.FirstDayColumn + 1;
                 var val = ExcelCellReader.GetCellDouble(wbPart, ExcelCellReader.GetCell(wsPart, rowIndex, col));
                 if (val > 0)
                 {
@@ -481,13 +474,8 @@ public sealed class CSharpWorkingTimeCheckerStep
     /// <returns>
     /// 日別工数、社員ごとの最終勤務日、備考未入力の社内工数一覧です。
     /// </returns>
-    private static (Dictionary<string, Dictionary<string, Dictionary<int, double>>> Web, Dictionary<string, int> LastDays, List<LocalTaskNoNote> LocalTaskNoNotes)
-        ReadWebAttendanceCsv(
-            string path,
-            DateTime targetMonth,
-            Dictionary<string, bool> checkMembers,
-            HashSet<string> localTasks,
-            Dictionary<string, string> names)
+    private static (Dictionary<string, Dictionary<string, Dictionary<int, double>>> Web, Dictionary<string, int> LastDays, List<LocalTaskNoNote> LocalTaskNoNotes) ReadWebAttendanceCsv
+            (string path, DateTime targetMonth, Dictionary<string, bool> checkMembers, HashSet<string> localTasks, Dictionary<string, string> names)
     {
         var web = new Dictionary<string, Dictionary<string, Dictionary<int, double>>>(StringComparer.OrdinalIgnoreCase);
         var lastDays = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -497,7 +485,8 @@ public sealed class CSharpWorkingTimeCheckerStep
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         using var reader = new StreamReader(path, Encoding.GetEncoding(932));
         var headerLine = reader.ReadLine();
-        if (headerLine is null) return (web, lastDays, noNotes);
+        if (headerLine is null)
+            return (web, lastDays, noNotes);
         var headers = ParseCsvLine(headerLine);
 
         var empIdIdx = Array.IndexOf(headers, "社員番号");
@@ -510,11 +499,13 @@ public sealed class CSharpWorkingTimeCheckerStep
         while (reader.ReadLine() is { } line)
         {
             var p = ParseCsvLine(line);
-            if (p.Length <= Math.Max(empIdIdx, workDateIdx)) continue;
+            if (p.Length <= Math.Max(empIdIdx, workDateIdx))
+                continue;
 
             var empId = NormalizeEmpId(p[empIdIdx]);
             var workDate = p[workDateIdx];
-            if (string.IsNullOrEmpty(empId) || !workDate.StartsWith(monthPrefix, StringComparison.Ordinal)) continue;
+            if (string.IsNullOrEmpty(empId) || !workDate.StartsWith(monthPrefix, StringComparison.Ordinal))
+                continue;
 
             var empName = empNameIdx >= 0 && empNameIdx < p.Length ? p[empNameIdx] : "";
             names.TryAdd(empId, empName);
@@ -523,10 +514,12 @@ public sealed class CSharpWorkingTimeCheckerStep
             var hours = hoursIdx >= 0 && hoursIdx < p.Length && double.TryParse(p[hoursIdx], out var min) ? min / 60.0 : 0.0;
             var note = noteIdx >= 0 && noteIdx < p.Length ? p[noteIdx].Trim() : "";
 
-            if (!int.TryParse(workDate.Split('/')[^1], out var day)) continue;
+            if (!int.TryParse(workDate.Split('/')[^1], out var day))
+                continue;
             lastDays[empId] = Math.Max(lastDays.GetValueOrDefault(empId, 0), day);
 
-            if (workName.StartsWith("準）", StringComparison.Ordinal)) continue;
+            if (workName.StartsWith("準）", StringComparison.Ordinal))
+                continue;
 
             if (localTasks.Contains(workName) && checkMembers.GetValueOrDefault(empId))
             {
@@ -558,7 +551,8 @@ public sealed class CSharpWorkingTimeCheckerStep
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         using var reader = new StreamReader(path, Encoding.GetEncoding(932));
         var headerLine = reader.ReadLine();
-        if (headerLine is null) return null;
+        if (headerLine is null)
+            return null;
         var headers = ParseCsvLine(headerLine);
 
         var empIdIdx = Array.IndexOf(headers, "社員番号");
@@ -571,9 +565,11 @@ public sealed class CSharpWorkingTimeCheckerStep
         while (reader.ReadLine() is { } line)
         {
             var p = ParseCsvLine(line);
-            if (p.Length <= Math.Max(startIdx, endIdx)) continue;
+            if (p.Length <= Math.Max(startIdx, endIdx))
+                continue;
             var empId = NormalizeEmpId(p[empIdIdx]);
-            if (!checkMembers.ContainsKey(empId)) continue;
+            if (!checkMembers.ContainsKey(empId))
+                continue;
 
             var workDate = p[dateIdx];
             var startDate = p[startIdx];
@@ -594,7 +590,7 @@ public sealed class CSharpWorkingTimeCheckerStep
     /// 工数表の各日工数を基準にWeb勤怠と比較し、差異を抽出します。
     /// </summary>
     /// <remarks>
-    /// 差の絶対値が0.001時間を超える行を不整合として扱います。
+    /// 小数点以下2桁に丸めた工数が異なる行を不整合として扱います。
     /// </remarks>
     /// <param name="workload">工数表から読み取った社員・ワーク・日別工数です。</param>
     /// <param name="web">Web勤怠から読み取った社員・ワーク・日別工数です。</param>
@@ -614,16 +610,20 @@ public sealed class CSharpWorkingTimeCheckerStep
         var list = new List<WorkMismatchRow>();
         foreach (var (empId, projects) in workload)
         {
-            if (!checkMembers.ContainsKey(empId)) continue;
+            if (!checkMembers.ContainsKey(empId))
+                continue;
             var empName = names.GetValueOrDefault(empId, "");
 
             foreach (var (prjTask, days) in projects)
             {
-                if (prjTask.Contains("社内工数") && !checkMembers[empId]) continue;
+                if (prjTask.Contains("社内工数") && !checkMembers[empId])
+                    continue;
 
                 foreach (var (day, workHours) in days)
                 {
-                    if (workHours <= 0) continue;
+                    if (workHours <= 0)
+                        continue;
+
                     var mappedWeb = workloadToWebMap.GetValueOrDefault(prjTask);
                     var webHours = 0.0;
                     if (mappedWeb is not null && web.TryGetValue(empId, out var webWorks) && webWorks.TryGetValue(mappedWeb, out var webDays))
@@ -631,9 +631,7 @@ public sealed class CSharpWorkingTimeCheckerStep
                         webHours = webDays.GetValueOrDefault(day, 0.0);
                     }
 
-                    // 浮動小数点演算による微小な丸め誤差を許容し、
-                    // 差の絶対値が0.001時間を超える場合に不整合と判定します。
-                    if (Math.Abs(workHours - webHours) > 0.001)
+                    if (Math.Round(workHours, 2) != Math.Round(webHours, 2))
                     {
                         list.Add(new(empId, empName, prjTask, day, Math.Round(workHours, 2), Math.Round(webHours, 2), mappedWeb != null ? "登録済み" : "未登録"));
                     }
@@ -668,16 +666,20 @@ public sealed class CSharpWorkingTimeCheckerStep
         var list = new List<WorkMismatchRow>();
         foreach (var (empId, works) in web)
         {
-            if (!checkMembers.ContainsKey(empId)) continue;
-            var empName = names.GetValueOrDefault(empId, "");
+            if (!checkMembers.ContainsKey(empId))
+                continue;
 
+            var empName = names.GetValueOrDefault(empId, "");
             foreach (var (workName, days) in works)
             {
-                if (localTasks.Contains(workName) && !checkMembers[empId]) continue;
+                if (localTasks.Contains(workName) && !checkMembers[empId])
+                    continue;
 
                 foreach (var (day, webHours) in days)
                 {
-                    if (webHours <= 0) continue;
+                    if (webHours <= 0)
+                        continue;
+
                     var mappedWorkload = webToWorkloadMap.GetValueOrDefault(workName);
                     var workHours = 0.0;
                     if (mappedWorkload is not null && workload.TryGetValue(empId, out var prjs) && prjs.TryGetValue(mappedWorkload, out var prjDays))
@@ -685,7 +687,7 @@ public sealed class CSharpWorkingTimeCheckerStep
                         workHours = prjDays.GetValueOrDefault(day, 0.0);
                     }
 
-                    if (Math.Abs(webHours - workHours) > 0.001)
+                    if (Math.Round(webHours, 2) != Math.Round(workHours, 2))
                     {
                         list.Add(new(empId, empName, workName, day, Math.Round(webHours, 2), Math.Round(workHours, 2), mappedWorkload != null ? "登録済み" : "未登録"));
                     }
@@ -908,7 +910,8 @@ public sealed class CSharpWorkingTimeCheckerStep
     private string ResolvePath(string configPath, string key, DateTime targetMonth)
     {
         var raw = _configFileService.ReadScalar(configPath, "paths", key);
-        if (string.IsNullOrWhiteSpace(raw)) throw new InvalidDataException($"paths.{key}が未設定です。");
+        if (string.IsNullOrWhiteSpace(raw))
+            throw new InvalidDataException($"paths.{key}が未設定です。");
         return Path.GetFullPath(raw
             .Replace("{YYYY}", targetMonth.ToString("yyyy"), StringComparison.Ordinal)
             .Replace("{YY}", targetMonth.ToString("yy"), StringComparison.Ordinal)
@@ -939,7 +942,8 @@ public sealed class CSharpWorkingTimeCheckerStep
 
     private static string NormalizeEmpId(string? val)
     {
-        if (string.IsNullOrWhiteSpace(val)) return "";
+        if (string.IsNullOrWhiteSpace(val))
+            return "";
         var t = val.Trim();
         return t.EndsWith(".0", StringComparison.Ordinal) ? t[..^2] : t;
     }

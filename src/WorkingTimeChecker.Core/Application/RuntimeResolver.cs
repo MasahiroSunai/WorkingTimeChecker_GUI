@@ -10,12 +10,7 @@ public sealed class RuntimeResolver
     /// <summary>
     /// Runtime状態ファイルを読み込む際のJSON設定です。
     /// </summary>
-    private static readonly JsonSerializerOptions
-        JsonOptions =
-            new()
-            {
-                PropertyNameCaseInsensitive = true,
-            };
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     /// <summary>
     /// 現在有効なRuntimeの状態を読み取ります。
@@ -31,27 +26,16 @@ public sealed class RuntimeResolver
     /// </exception>
     public ActiveRuntimeState GetActiveState()
     {
-        if (!File.Exists(
-                ApplicationPaths.ActiveRuntimeFilePath))
+        if (!File.Exists(ApplicationPaths.ActiveRuntimeFilePath))
         {
-            throw new FileNotFoundException(
-                "有効なRuntimeの状態ファイルがありません。",
-                ApplicationPaths.ActiveRuntimeFilePath);
+            throw new FileNotFoundException("有効なRuntimeの状態ファイルがありません。", ApplicationPaths.ActiveRuntimeFilePath);
         }
 
-        var json =
-            File.ReadAllText(
-                ApplicationPaths.ActiveRuntimeFilePath);
-
-        var state =
-            JsonSerializer.Deserialize<ActiveRuntimeState>(
-                json,
-                JsonOptions);
-
+        var json = File.ReadAllText(ApplicationPaths.ActiveRuntimeFilePath);
+        var state = JsonSerializer.Deserialize<ActiveRuntimeState>(json, JsonOptions);
         if (state is null)
         {
-            throw new InvalidDataException(
-                "有効なRuntimeの状態を読み取れません。");
+            throw new InvalidDataException("有効なRuntimeの状態を読み取れません。");
         }
 
         ValidateState(state);
@@ -73,38 +57,22 @@ public sealed class RuntimeResolver
     /// </exception>
     public string GetActiveCliPath()
     {
-        var state =
-            GetActiveState();
-
-        var runtimeDirectory =
-            GetRuntimeDirectory(
-                state.ActiveVersion);
-
-        var cliPath =
-            Path.GetFullPath(
-                Path.Combine(
-                    runtimeDirectory,
-                    state.EntryPoint));
+        var state = GetActiveState();
+        var runtimeDirectory = GetRuntimeDirectory(state.ActiveVersion);
+        var cliPath = Path.GetFullPath(Path.Combine(runtimeDirectory, state.EntryPoint));
 
         var runtimePrefix =
-            runtimeDirectory.TrimEnd(
-                Path.DirectorySeparatorChar,
-                Path.AltDirectorySeparatorChar) +
+            runtimeDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) +
             Path.DirectorySeparatorChar;
 
-        if (!cliPath.StartsWith(
-                runtimePrefix,
-                StringComparison.OrdinalIgnoreCase))
+        if (!cliPath.StartsWith(runtimePrefix, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidDataException(
-                "RuntimeのCLIパスが不正です。");
+            throw new InvalidDataException("RuntimeのCLIパスが不正です。");
         }
 
         if (!File.Exists(cliPath))
         {
-            throw new FileNotFoundException(
-                "有効なCLIが見つかりません。",
-                cliPath);
+            throw new FileNotFoundException("有効なCLIが見つかりません。", cliPath);
         }
 
         return cliPath;
@@ -122,15 +90,10 @@ public sealed class RuntimeResolver
     /// <exception cref="InvalidDataException">
     /// Runtimeバージョンが空、または許可形式でない場合に発生します。
     /// </exception>
-    public static string GetRuntimeDirectory(
-        string runtimeVersion)
+    public static string GetRuntimeDirectory(string runtimeVersion)
     {
-        ValidateRuntimeVersion(
-            runtimeVersion);
-
-        return Path.Combine(
-            ApplicationPaths.RuntimeDirectory,
-            runtimeVersion);
+        ValidateRuntimeVersion(runtimeVersion);
+        return Path.Combine(ApplicationPaths.RuntimeDirectory, runtimeVersion);
     }
 
     /// <summary>
@@ -142,60 +105,40 @@ public sealed class RuntimeResolver
     /// <exception cref="InvalidDataException">
     /// Runtimeバージョンが空、または許可形式でない場合に発生します。
     /// </exception>
-    public static void ValidateRuntimeVersion(
-        string runtimeVersion)
+    public static void ValidateRuntimeVersion(string runtimeVersion)
     {
-        if (string.IsNullOrWhiteSpace(
-                runtimeVersion))
+        if (string.IsNullOrWhiteSpace(runtimeVersion))
         {
-            throw new InvalidDataException(
-                "Runtimeバージョンが空です。");
+            throw new InvalidDataException("Runtimeバージョンが空です。");
         }
 
-        if (!System.Text.RegularExpressions.Regex.IsMatch(
-                runtimeVersion,
-                @"^[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?$"))
+        if (!System.Text.RegularExpressions.Regex.IsMatch(runtimeVersion, @"^[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?$"))
         {
-            throw new InvalidDataException(
-                "Runtimeバージョンの形式が不正です: " +
-                runtimeVersion);
+            throw new InvalidDataException($"Runtimeバージョンの形式が不正です: {runtimeVersion}");
         }
     }
 
-    private static void ValidateState(
-        ActiveRuntimeState state)
+    private static void ValidateState(ActiveRuntimeState state)
     {
         if (state.SchemaVersion != 1)
         {
-            throw new InvalidDataException(
-                "未対応のRuntime状態ファイルです。" +
-                $" SchemaVersion={state.SchemaVersion}");
+            throw new InvalidDataException($"未対応のRuntime状態ファイルです。 SchemaVersion={state.SchemaVersion}");
         }
 
-        ValidateRuntimeVersion(
-            state.ActiveVersion);
-
-        if (!string.IsNullOrWhiteSpace(
-                state.PreviousVersion))
+        ValidateRuntimeVersion(state.ActiveVersion);
+        if (!string.IsNullOrWhiteSpace(state.PreviousVersion))
         {
-            ValidateRuntimeVersion(
-                state.PreviousVersion);
+            ValidateRuntimeVersion(state.PreviousVersion);
         }
 
-        if (string.IsNullOrWhiteSpace(
-                state.EntryPoint))
+        if (string.IsNullOrWhiteSpace(state.EntryPoint))
         {
-            throw new InvalidDataException(
-                "RuntimeのEntryPointが空です。");
+            throw new InvalidDataException("RuntimeのEntryPointが空です。");
         }
 
-        if (!string.Equals(
-                Path.GetFileName(state.EntryPoint),
-                state.EntryPoint,
-                StringComparison.Ordinal))
+        if (!string.Equals(Path.GetFileName(state.EntryPoint), state.EntryPoint, StringComparison.Ordinal))
         {
-            throw new InvalidDataException(
-                "RuntimeのEntryPointが不正です。");
+            throw new InvalidDataException("RuntimeのEntryPointが不正です。");
         }
     }
 }

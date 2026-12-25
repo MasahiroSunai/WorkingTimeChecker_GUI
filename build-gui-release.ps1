@@ -357,6 +357,10 @@ Assert-FileExists `
     -Path $publishedDefaultConfigPath `
     -DisplayName "Defaults\config.example.yaml"
 
+Assert-FileExists `
+    -Path (Join-Path $guiPublishDirectory "Defaults\salesforce-soql.example.yaml") `
+    -DisplayName "Defaults\salesforce-soql.example.yaml"
+
 Write-Host "[OK] GUIをRelease発行しました"
 
 # =====================================
@@ -507,6 +511,8 @@ $forbiddenFilePatterns = @(
     "*.p12"
     "*.pem"
     "*.key"
+    "config.yaml"
+    "salesforce-soql.yaml"
 )
 
 $forbiddenFiles =
@@ -562,7 +568,7 @@ if (@($forbiddenDirectories).Count -gt 0) {
     )
 }
 
-Write-Host "[OK] .env、秘密鍵、ログの混入はありません"
+Write-Host "[OK] .env、秘密鍵、ログ、企業固有設定の混入はありません"
 
 # =====================================
 # 8. runtime.zipを再検証
@@ -641,8 +647,8 @@ $releaseInfo =
             runtimeArchive = "Application/Payload/runtime.zip"
             runtimeManifest =
                 "Application/Payload/runtime-manifest.json"
-            defaultConfig =
-                "Application/Defaults/config.example.yaml"
+            defaultConfig = "Application/Defaults/config.example.yaml"
+            defaultSoqlConfig = "Application/Defaults/salesforce-soql.example.yaml"
         }
         sizes = [ordered]@{
             guiBytes = $guiFileInfo.Length

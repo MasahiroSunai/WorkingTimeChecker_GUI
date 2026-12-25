@@ -22,39 +22,16 @@ internal static class ExcelCellWriter
     /// <param name="rowIndex">1始まりの行番号です。</param>
     /// <param name="columnIndex">1始まりの列番号です。</param>
     /// <returns>既存または新規作成したセルです。</returns>
-    public static Cell GetOrCreateCell(
-        WorksheetPart worksheetPart,
-        uint rowIndex,
-        int columnIndex)
+    public static Cell GetOrCreateCell(WorksheetPart worksheetPart, uint rowIndex, int columnIndex)
     {
-        var sheetData =
-            worksheetPart.Worksheet?.GetFirstChild<SheetData>()
-            ?? worksheetPart.Worksheet?.AppendChild(
-                new SheetData()
-            );
+        var sheetData = worksheetPart.Worksheet?.GetFirstChild<SheetData>() ?? worksheetPart.Worksheet?.AppendChild(new SheetData());
 
-        var row = sheetData?
-            .Elements<Row>()
-            .FirstOrDefault(
-                item =>
-                    item.RowIndex?.Value ==
-                    rowIndex
-            );
+        var row = sheetData?.Elements<Row>().FirstOrDefault(item => item.RowIndex?.Value == rowIndex);
 
         if (row is null)
         {
-            row = new Row
-            {
-                RowIndex = rowIndex,
-            };
-
-            var nextRow = sheetData?
-                .Elements<Row>()
-                .FirstOrDefault(
-                    item =>
-                        item.RowIndex?.Value >
-                        rowIndex
-                );
+            row = new Row { RowIndex = rowIndex, };
+            var nextRow = sheetData?.Elements<Row>().FirstOrDefault(item => item.RowIndex?.Value > rowIndex);
 
             if (nextRow is null)
             {
@@ -62,30 +39,12 @@ internal static class ExcelCellWriter
             }
             else
             {
-                sheetData?.InsertBefore(
-                    row,
-                    nextRow
-                );
+                sheetData?.InsertBefore(row, nextRow);
             }
         }
 
-        var cellReference =
-            ExcelCellReader.GetColumnName(
-                columnIndex
-            ) +
-            rowIndex.ToString(
-                CultureInfo.InvariantCulture
-            );
-
-        var existingCell = row
-            .Elements<Cell>()
-            .FirstOrDefault(
-                item => string.Equals(
-                    item.CellReference?.Value,
-                    cellReference,
-                    StringComparison.OrdinalIgnoreCase
-                )
-            );
+        var cellReference = ExcelCellReader.GetColumnName(columnIndex) + rowIndex.ToString(CultureInfo.InvariantCulture);
+        var existingCell = row.Elements<Cell>().FirstOrDefault(item => string.Equals(item.CellReference?.Value, cellReference, StringComparison.OrdinalIgnoreCase));
 
         if (existingCell is not null)
         {
@@ -94,19 +53,10 @@ internal static class ExcelCellWriter
 
         var newCell = new Cell
         {
-            CellReference =
-                cellReference,
+            CellReference = cellReference,
         };
 
-        var nextCell = row
-            .Elements<Cell>()
-            .FirstOrDefault(
-                item =>
-                    GetColumnIndex(
-                        item.CellReference?.Value
-                    ) >
-                    columnIndex
-            );
+        var nextCell = row.Elements<Cell>().FirstOrDefault(item => GetColumnIndex(item.CellReference?.Value) > columnIndex);
 
         if (nextCell is null)
         {
@@ -114,10 +64,7 @@ internal static class ExcelCellWriter
         }
         else
         {
-            row.InsertBefore(
-                newCell,
-                nextCell
-            );
+            row.InsertBefore(newCell, nextCell);
         }
 
         return newCell;
@@ -138,23 +85,13 @@ internal static class ExcelCellWriter
     /// <exception cref="ArgumentOutOfRangeException">
     /// 未対応のセル値型が指定された場合に発生します。
     /// </exception>
-    public static void WriteValue(
-        WorksheetPart worksheetPart,
-        uint rowIndex,
-        int columnIndex,
-        ExcelCellValue value,
-        uint? styleIndex = null)
+    public static void WriteValue(WorksheetPart worksheetPart, uint rowIndex, int columnIndex, ExcelCellValue value, uint? styleIndex = null)
     {
-        var cell = GetOrCreateCell(
-            worksheetPart,
-            rowIndex,
-            columnIndex
-        );
+        var cell = GetOrCreateCell(worksheetPart, rowIndex, columnIndex);
 
         if (styleIndex.HasValue)
         {
-            cell.StyleIndex =
-                styleIndex.Value;
+            cell.StyleIndex = styleIndex.Value;
         }
 
         cell.CellFormula = null;
@@ -167,53 +104,23 @@ internal static class ExcelCellWriter
                 break;
 
             case ExcelCellValueType.Text:
-                cell.DataType =
-                    CellValues.InlineString;
-
+                cell.DataType = CellValues.InlineString;
                 cell.CellValue = null;
-
-                cell.InlineString =
-                    new InlineString(
-                        new Text(value.Text)
-                        {
-                            Space =
-                                SpaceProcessingModeValues
-                                    .Preserve,
-                        }
-                    );
+                cell.InlineString = new InlineString(new Text(value.Text) { Space = SpaceProcessingModeValues.Preserve });
                 break;
 
             case ExcelCellValueType.Number:
                 cell.DataType = null;
-
-                cell.CellValue =
-                    new CellValue(
-                        value.Text
-                    );
+                cell.CellValue = new CellValue(value.Text);
                 break;
 
             case ExcelCellValueType.Boolean:
-                cell.DataType =
-                    CellValues.Boolean;
-
-                cell.CellValue =
-                    new CellValue(
-                        string.Equals(
-                            value.Text,
-                            "TRUE",
-                            StringComparison.OrdinalIgnoreCase
-                        )
-                            ? "1"
-                            : "0"
-                    );
+                cell.DataType = CellValues.Boolean;
+                cell.CellValue = new CellValue(string.Equals(value.Text, "TRUE", StringComparison.OrdinalIgnoreCase) ? "1" : "0");
                 break;
 
             default:
-                throw new ArgumentOutOfRangeException(
-                    nameof(value),
-                    value.ValueType,
-                    "未対応のセル値型です。"
-                );
+                throw new ArgumentOutOfRangeException(nameof(value), value.ValueType, "未対応のセル値型です。");
         }
     }
 
@@ -229,20 +136,9 @@ internal static class ExcelCellWriter
     /// <param name="columnIndex">1始まりの列番号です。</param>
     /// <param name="value">書き込む文字列です。nullは空セルとして扱います。</param>
     /// <param name="styleIndex">設定するOpen XMLスタイル番号です。</param>
-    public static void WriteText(
-        WorksheetPart worksheetPart,
-        uint rowIndex,
-        int columnIndex,
-        string? value,
-        uint? styleIndex = null)
+    public static void WriteText(WorksheetPart worksheetPart, uint rowIndex, int columnIndex, string? value, uint? styleIndex = null)
     {
-        WriteValue(
-            worksheetPart,
-            rowIndex,
-            columnIndex,
-            ExcelCellValue.FromText(value),
-            styleIndex
-        );
+        WriteValue(worksheetPart, rowIndex, columnIndex, ExcelCellValue.FromText(value), styleIndex);
     }
 
     /// <summary>
@@ -257,20 +153,9 @@ internal static class ExcelCellWriter
     /// <param name="columnIndex">1始まりの列番号です。</param>
     /// <param name="value">書き込む数値です。</param>
     /// <param name="styleIndex">設定するOpen XMLスタイル番号です。</param>
-    public static void WriteNumber(
-        WorksheetPart worksheetPart,
-        uint rowIndex,
-        int columnIndex,
-        double value,
-        uint? styleIndex = null)
+    public static void WriteNumber(WorksheetPart worksheetPart, uint rowIndex, int columnIndex, double value, uint? styleIndex = null)
     {
-        WriteValue(
-            worksheetPart,
-            rowIndex,
-            columnIndex,
-            ExcelCellValue.FromNumber(value),
-            styleIndex
-        );
+        WriteValue(worksheetPart, rowIndex, columnIndex, ExcelCellValue.FromNumber(value), styleIndex);
     }
 
     /// <summary>
@@ -281,28 +166,13 @@ internal static class ExcelCellWriter
     /// <param name="lastRow">消去する最後の行番号です。</param>
     /// <param name="firstColumn">消去する最初の列番号です。</param>
     /// <param name="lastColumn">消去する最後の列番号です。</param>
-    public static void ClearRangeValues(
-        WorksheetPart worksheetPart,
-        uint firstRow,
-        uint lastRow,
-        int firstColumn,
-        int lastColumn)
+    public static void ClearRangeValues(WorksheetPart worksheetPart, uint firstRow, uint lastRow, int firstColumn, int lastColumn)
     {
-        for (var rowIndex = firstRow;
-             rowIndex <= lastRow;
-             rowIndex++)
+        for (var rowIndex = firstRow; rowIndex <= lastRow; rowIndex++)
         {
-            for (var columnIndex = firstColumn;
-                 columnIndex <= lastColumn;
-                 columnIndex++)
+            for (var columnIndex = firstColumn; columnIndex <= lastColumn; columnIndex++)
             {
-                var cell =
-                    ExcelCellReader.GetCell(
-                        worksheetPart,
-                        rowIndex,
-                        columnIndex
-                    );
-
+                var cell = ExcelCellReader.GetCell(worksheetPart, rowIndex, columnIndex);
                 if (cell is null)
                 {
                     continue;
@@ -320,66 +190,12 @@ internal static class ExcelCellWriter
     /// <param name="rowIndex">1始まりの行番号です。</param>
     /// <param name="columnIndex">1始まりの列番号です。</param>
     /// <returns>スタイルが設定されている場合は番号、それ以外はnullです。</returns>
-    public static uint? GetStyleIndex(
-        WorksheetPart worksheetPart,
-        uint rowIndex,
-        int columnIndex)
+    public static uint? GetStyleIndex(WorksheetPart worksheetPart, uint rowIndex, int columnIndex)
     {
-        return ExcelCellReader
-            .GetCell(
-                worksheetPart,
-                rowIndex,
-                columnIndex
-            )
-            ?.StyleIndex
-            ?.Value;
+        return ExcelCellReader.GetCell(worksheetPart, rowIndex, columnIndex)?.StyleIndex?.Value;
     }
 
-    /// <summary>
-    /// 指定した列範囲について、コピー元行のセル書式をコピー先行へ設定します。
-    /// </summary>
-    /// <param name="worksheetPart">対象ワークシートです。</param>
-    /// <param name="sourceRow">書式のコピー元となる行番号です。</param>
-    /// <param name="destinationRow">書式を設定する行番号です。</param>
-    /// <param name="firstColumn">コピー対象の最初の列番号です。</param>
-    /// <param name="lastColumn">コピー対象の最後の列番号です。</param>
-    public static void CopyRowStyles(
-        WorksheetPart worksheetPart,
-        uint sourceRow,
-        uint destinationRow,
-        int firstColumn,
-        int lastColumn)
-    {
-        for (var column = firstColumn;
-             column <= lastColumn;
-             column++)
-        {
-            var sourceStyle =
-                GetStyleIndex(
-                    worksheetPart,
-                    sourceRow,
-                    column
-                );
-
-            if (!sourceStyle.HasValue)
-            {
-                continue;
-            }
-
-            var destinationCell =
-                GetOrCreateCell(
-                    worksheetPart,
-                    destinationRow,
-                    column
-                );
-
-            destinationCell.StyleIndex =
-                sourceStyle.Value;
-        }
-    }
-
-    private static void ClearValue(
-        Cell cell)
+    private static void ClearValue(Cell cell)
     {
         cell.CellFormula = null;
         cell.CellValue = null;
@@ -387,32 +203,22 @@ internal static class ExcelCellWriter
         cell.DataType = null;
     }
 
-    private static int GetColumnIndex(
-        string? cellReference)
+    private static int GetColumnIndex(string? cellReference)
     {
-        if (string.IsNullOrWhiteSpace(
-                cellReference))
+        if (string.IsNullOrWhiteSpace(cellReference))
         {
             return int.MaxValue;
         }
 
         var result = 0;
-
-        foreach (var character
-                 in cellReference)
+        foreach (var character in cellReference)
         {
             if (!char.IsLetter(character))
             {
                 break;
             }
 
-            result =
-                result * 26 +
-                char.ToUpperInvariant(
-                    character
-                ) -
-                'A' +
-                1;
+            result = result * 26 + char.ToUpperInvariant(character) - 'A' + 1;
         }
 
         return result;

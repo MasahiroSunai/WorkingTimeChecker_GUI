@@ -111,14 +111,7 @@ public sealed class CSharpPostRocketChatStep
     /// 設定されている場合は、Windows証明書ストアの
     /// クライアント証明書を送信時に使用します。
     /// </remarks>
-    private static async Task PostMessageAsync(
-        string serverUrl,
-        string roomName,
-        string userId,
-        string token,
-        string? certificateSubjectName,
-        string message,
-        CancellationToken cancellationToken)
+    private static async Task PostMessageAsync(string serverUrl, string roomName, string userId, string token, string? certificateSubjectName, string message, CancellationToken cancellationToken)
     {
         using var handler = new HttpClientHandler();
 
@@ -128,50 +121,20 @@ public sealed class CSharpPostRocketChatStep
             // Windows証明書ストア (CurrentUser\My) からサブジェクト名完全一致/部分一致で
             // 有効期限が最も新しい秘密鍵付き証明書を自動バインドします。
             clientCertificate = ClientCertificateLoader.LoadRequired(certificateSubjectName);
-
             handler.ClientCertificateOptions = ClientCertificateOption.Manual;
             handler.ClientCertificates.Add(clientCertificate);
         }
 
         try
         {
-            using var client =
-                new HttpClient(
-                    handler);
+            using var client = new HttpClient(handler);
+            client.BaseAddress = new Uri($"{serverUrl.TrimEnd('/')}/");
+            client.DefaultRequestHeaders.Add("X-User-Id", userId);
+            client.DefaultRequestHeaders.Add("X-Auth-Token", token);
 
-            client.BaseAddress =
-                new Uri(
-                    serverUrl.TrimEnd('/') +
-                    "/");
-
-            client.DefaultRequestHeaders.Add(
-                "X-User-Id",
-                userId);
-
-            client.DefaultRequestHeaders.Add(
-                "X-Auth-Token",
-                token);
-
-            var payload =
-                new
-                {
-                    channel =
-                        roomName,
-
-                    text =
-                        message,
-                };
-
-            using var response =
-                await client.PostAsJsonAsync(
-                    "api/v1/chat.postMessage",
-                    payload,
-                    cancellationToken);
-
-            var responseBody =
-                await response.Content
-                    .ReadAsStringAsync(
-                        cancellationToken);
+            var payload = new { channel = roomName, text = message, };
+            using var response = await client.PostAsJsonAsync("api/v1/chat.postMessage", payload, cancellationToken);
+            var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
 
             if (!response.IsSuccessStatusCode)
             {

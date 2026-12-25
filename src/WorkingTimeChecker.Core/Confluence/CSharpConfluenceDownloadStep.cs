@@ -48,10 +48,7 @@ public sealed class CSharpConfluenceDownloadStep
     /// Confluenceの認証情報が不足している、または
     /// 再試行後も添付ファイルを取得できない場合に発生します。
     /// </exception>
-    public async Task<int> RunAsync(
-        string configPath,
-        Action<string> writeLog,
-        CancellationToken cancellationToken)
+    public async Task<int> RunAsync(string configPath, Action<string> writeLog, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
         ArgumentNullException.ThrowIfNull(writeLog);
@@ -85,14 +82,7 @@ public sealed class CSharpConfluenceDownloadStep
         return 0;
     }
 
-    private async Task DownloadFromSiteAsync(
-        string siteName,
-        string configPath,
-        string usernameEnv,
-        string passwordEnv,
-        string downloadDir,
-        Action<string> writeLog,
-        CancellationToken cancellationToken)
+    private async Task DownloadFromSiteAsync(string siteName, string configPath, string usernameEnv, string passwordEnv, string downloadDir, Action<string> writeLog, CancellationToken cancellationToken)
     {
         var url = _configFileService.ReadScalar(configPath, "confluence", siteName, "url");
         var pageId = _configFileService.ReadScalar(configPath, "confluence", siteName, "download_page_id");
@@ -145,13 +135,8 @@ public sealed class CSharpConfluenceDownloadStep
             }
         }
 
-        throw new InvalidOperationException(
-            $"Confluence({siteName})の" +
-            "添付ファイル取得に失敗しました: " +
-            BuildExceptionMessage(
-                lastException ??
-                new InvalidOperationException(
-                    "詳細不明")));
+        throw new InvalidOperationException($"Confluence({siteName})の添付ファイル取得に失敗しました: " +
+            BuildExceptionMessage(lastException ?? new InvalidOperationException("詳細不明")));
     }
 
     private string ResolveDownloadDirectory(string configPath)
@@ -194,21 +179,14 @@ public sealed class CSharpConfluenceDownloadStep
     {
         var messages = new List<string>();
 
-        for (var current = exception;
-             current is not null;
-             current = current.InnerException)
+        for (var current = exception; current is not null; current = current.InnerException)
         {
             if (!string.IsNullOrWhiteSpace(current.Message))
             {
-                messages.Add(
-                    current.GetType().Name +
-                    ": " +
-                    current.Message);
+                messages.Add($"{current.GetType().Name}: {current.Message}");
             }
         }
 
-        return string.Join(
-            " -> ",
-            messages);
+        return string.Join(" -> ", messages);
     }
 }

@@ -494,6 +494,9 @@ config.yaml
 config.local-backup_*.yaml
 **/config.local-backup_*.yaml
 
+# Salesforce organization-specific settings
+salesforce-soql.yaml
+
 # 作業用ファイル
 migration/
 add-config-window.ps1

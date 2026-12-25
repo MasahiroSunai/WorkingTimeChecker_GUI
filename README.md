@@ -33,7 +33,7 @@ GUIから実行する処理、設定ファイル、認証情報を管理でき�
 
 GUI、CLI、Runnerは自己完結型で配布するため、利用者PCへの.NET SDKのインストールは不要です。
 
-Salesforce CLIはWeb勤怠レポートの取得に使用します。初回利用時は、GUIの「アプリ設定」からSalesforceへのログインを行ってください。
+Salesforce CLIはSOQLによるWeb勤怠明細の取得に使用します。初回利用時は、GUIの「アプリ設定」からSalesforceへのログインを行ってください。
 
 ### 開発PC
 
@@ -49,7 +49,8 @@ Salesforce CLIはWeb勤怠レポートの取得に使用します。初回利用
 ```text
 WorkingTimeChecker_GUI
 ├─ config
-│  └─ config.example.yaml
+│  ├─ config.example.yaml
+│  └─ salesforce-soql.example.yaml
 │
 ├─ packaging
 │  ├─ Install.ps1
@@ -75,6 +76,7 @@ WorkingTimeChecker_GUI
 ```text
 artifacts/
 config.yaml
+salesforce-soql.yaml
 .env
 migration/
 bin/
@@ -126,6 +128,7 @@ powershell.exe `
     -ExecutionPolicy Bypass `
     -File ".\build-runtime.ps1" `
     -RuntimeVersion "1.0.14"
+```
 
 Runtime作成後、GUIプロジェクトのPayloadへ次が配置されます。
 
@@ -173,6 +176,7 @@ Start-Process `
 
 ```text
 config/config.example.yaml
+config/salesforce-soql.example.yaml
 ```
 
 ### 実行時に使用する設定
@@ -192,7 +196,6 @@ WorkingTimeChecker\Config\config.yaml
 
 ```yaml
 dry_run: true
-send_mail: false
 ```
 
 GUIでは次の名称で表示します。
@@ -254,7 +257,6 @@ GUIの「アプリ設定」で次を設定してください。
 
 - Salesforce接続先エイリアス
 - SalesforceログインURL
-- SalesforceレポートID
 - Salesforce CLIタイムアウト秒
 
 初回利用時は「Salesforceへログイン」を実行し、ブラウザー上で認証します。
@@ -265,11 +267,29 @@ GUIの「アプリ設定」で次を設定してください。
 salesforce:
     target_org: 'attendance-org'
     instance_url: 'https://your-domain.my.salesforce.com'
-    report_id: '00Oxxxxxxxxxxxx'
     timeout_seconds: 60
 ```
 
 認証情報の実値をGit、設定サンプル、ログ、READMEへ記載しないでください。
+
+### Salesforce SOQL設定
+
+SalesforceのAPIバージョン、SOQLおよび項目マッピングは、
+salesforce-soql.yamlで管理します。
+
+配置先：
+%LOCALAPPDATA%\PERSOL_CROSS_TECHNOLOGY\WorkingTimeChecker\Config\
+
+- salesforce-soql.example.yaml：設定サンプル
+- salesforce-soql.yaml：企業固有の実設定
+
+実設定ファイルは別途準備してください。
+アプリのアップデート時も既存の実設定は維持されます。
+
+api_versionにautoを指定した場合は、
+Salesforce CLIの既定APIバージョンを使用します。
+
+企業固有のSOQL設定はGitおよび公開配布物に含めないでください。
 
 ## GUIの使い方
 
@@ -307,7 +327,7 @@ salesforce:
 - 対象年月と月度シートが正しい
 - Salesforce CLIがインストールされている
 - Salesforce接続先へ接続できる
-- 指定したSalesforceレポートへアクセスできる
+- SOQLによる勤怠明細の取得ができる
 - 必須ファイルパスが設定されている
 
 ## Release構成のビルド
@@ -361,7 +381,8 @@ WorkingTimeChecker_<GuiVersion>_<RuntimeIdentifier>
 ├─ Application
 │  ├─ WorkingTimeChecker.Gui.exe
 │  ├─ Defaults
-│  │  └─ config.example.yaml
+│  │  ├─ config.example.yaml
+│  │  └─ salesforce-soql.example.yaml
 │  └─ Payload
 │     ├─ runtime.zip
 │     └─ runtime-manifest.json
@@ -379,6 +400,7 @@ Releaseに次のファイルを含めないでください。
 
 ```text
 config.yaml
+salesforce-soql.yaml
 .env
 Config/Backup/
 開発ログ
@@ -493,6 +515,7 @@ git ls-files |
 Where-Object {
     $_ -match '^src/WorkingTimeChecker\.Gui/Payload/runtime' -or
     $_ -match '(^|/)config\.yaml$' -or
+    $_ -match '(^|/)salesforce-soql\.yaml$' -or
     $_ -match '(^|/)\.env($|\.)' -or
     $_ -match '^artifacts/' -or
     $_ -match '^migration/'

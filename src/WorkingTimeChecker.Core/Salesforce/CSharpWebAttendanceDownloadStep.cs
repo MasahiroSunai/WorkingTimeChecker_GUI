@@ -2,79 +2,46 @@
 using System.Text;
 using System.Text.Json;
 using WorkingTimeChecker.Core.Configuration;
+using WorkingTimeChecker.Core.Workload;
 
 namespace WorkingTimeChecker.Core.Salesforce;
 
 /// <summary>
-/// Salesforce CLIを使用して勤怠レポートの明細を取得し、
+/// Salesforce CLIを使用してWeb勤怠明細を取得し、
 /// CP932形式のCSVへ変換します。
 /// </summary>
 public sealed class CSharpWebAttendanceDownloadStep
 {
     /// <summary>
-    /// Salesforce接続先、レポートID、タイムアウト、出力先を読み取るサービスです。
+    /// Salesforce接続先、タイムアウト、出力先を読み取るサービスです。
     /// </summary>
     private readonly ConfigFileService _configFileService = new();
 
     /// <summary>
-    /// Web勤怠CSV取得ステップを実行します。
+    /// Salesforce CLIのSOQLで対象月のWeb勤怠明細を取得し、CP932形式のCSVへ保存します。
     /// </summary>
     /// <remarks>
-    /// validateOnlyがtrueの場合はCSVを生成せず、
-    /// Salesforce CLI接続とレポートアクセスだけを確認します。
+    /// validateOnlyがtrueの場合はCSVを生成せず、SalesforceへのSOQL実行を確認します。
     /// </remarks>
-    /// <param name="configPath">
-    /// 実行時に使用するconfig.yamlのパスです。
-    /// </param>
-    /// <param name="writeLog">
-    /// 処理状況を出力するログ処理です。
-    /// </param>
-    /// <param name="cancellationToken">
-    /// 処理のキャンセルトークンです。
-    /// </param>
-    /// <param name="validateOnly">
-    /// 本処理を行わず、設定と接続のみを検証する場合はtrueです。
-    /// </param>
+    /// <param name="configPath">実行時に使用するconfig.yamlのパスです。</param>
+    /// <param name="writeLog">処理状況を出力するログ処理です。</param>
+    /// <param name="cancellationToken">処理のキャンセルトークンです。</param>
+    /// <param name="validateOnly">設定と接続の検証のみを行う場合はtrueです。</param>
     /// <returns>正常終了時は0です。</returns>
-    /// <exception cref="ArgumentException">
-    /// configPathが空の場合に発生します。
-    /// </exception>
-    /// <exception cref="ArgumentNullException">
-    /// writeLogがnullの場合に発生します。
-    /// </exception>
-    /// <exception cref="FileNotFoundException">
-    /// Salesforce CLIが見つからない場合に発生します。
-    /// </exception>
-    /// <exception cref="InvalidDataException">
-    /// Salesforce設定、取得結果、またはレポート明細が不正な場合に発生します。
-    /// </exception>
-    /// <exception cref="InvalidOperationException">
-    /// Salesforce CLIを起動できない、または実行に失敗した場合に発生します。
-    /// </exception>
-    /// <exception cref="TimeoutException">
-    /// Salesforce CLIが設定された制限時間内に完了しない場合に発生します。
-    /// </exception>
-    /// <exception cref="OperationCanceledException">
-    /// 呼出し元から処理がキャンセルされた場合に発生します。
-    /// </exception>
-    public async Task<int> RunAsync(
-        string configPath,
-        Action<string> writeLog,
-        CancellationToken cancellationToken,
-        bool validateOnly)
+    public async Task<int> RunAsync(string configPath, Action<string> writeLog, CancellationToken cancellationToken, bool validateOnly)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
         ArgumentNullException.ThrowIfNull(writeLog);
         cancellationToken.ThrowIfCancellationRequested();
 
         var targetOrg = ReadRequiredSetting(configPath, "target_org");
-        var reportId = ReadRequiredSetting(configPath, "report_id");
         var timeoutSeconds = ReadTimeoutSeconds(configPath);
-
+        var soqlSettings = new SalesforceSoqlSettingsReader().Read(configPath);
         var sfPath = FindSalesforceCliPath();
+
         writeLog($"[OK] Salesforce CLI: {sfPath}");
         writeLog($"[OK] Target Org: {targetOrg}");
-        writeLog($"[OK] Report ID: {reportId}");
+        writeLog($"[OK] Salesforce API Version: {soqlSettings.ApiVersion}");
 
         if (validateOnly)
         {
@@ -85,24 +52,29 @@ public sealed class CSharpWebAttendanceDownloadStep
         }
 
         var outputPath = ResolveOutputCsvPath(configPath);
+        var memberFilePath = ResolveMemberFilePath(configPath);
+
+        if (!File.Exists(memberFilePath))
+        {
+            throw new FileNotFoundException("社員マスタCSVが見つかりません。", memberFilePath);
+        }
+
+        var employeeNumbers = CSharpWorkingTimeCheckerStep.ReadCheckMemberNumbers(memberFilePath);
+        var targetMonthText = _configFileService.ReadScalar(configPath, "system", "target_month");
+        var targetMonth = ResolveTargetMonth(targetMonthText);
+
         writeLog($"[OK] Output CSV: {outputPath}");
+        writeLog($"[OK] Salesforce取得対象社員数: {employeeNumbers.Count}");
 
-        writeLog(">> Salesforceレポートを取得します");
-        var endpoint = $"/services/data/v68.0/analytics/reports/{reportId}?includeDetails=true";
-        var jsonResult = await RunSalesforceCliAsync(
-            sfPath,
-            [
-                "api", "request", "rest", endpoint,
-                "--target-org", targetOrg,
-                "--method", "GET",
-                "--json",
-            ],
-            timeoutSeconds,
-            cancellationToken);
+        var provider = new SalesforceSoqlProvider(
+            (arguments, timeout, token) => RunSalesforceCliAsync(sfPath, arguments, timeout, token), soqlSettings);
 
-        writeLog(">> レポートJSONをCSV形式に変換します");
-        ConvertReportJsonToCsv(jsonResult, outputPath);
+        var rowCount = await provider.DownloadAsync(
+            targetOrg, employeeNumbers, targetMonth, outputPath,
+            timeoutSeconds, writeLog, cancellationToken);
+
         writeLog($"[OK] Web勤怠CSVを保存しました: {outputPath}");
+        writeLog($"[OK] Web勤怠明細件数: {rowCount}");
 
         return 0;
     }
@@ -134,7 +106,31 @@ public sealed class CSharpWebAttendanceDownloadStep
             .Replace("{target_month}", targetMonth.ToString("yyyy-MM"), StringComparison.Ordinal));
     }
 
-    private static DateTime ResolveTargetMonth(string? targetMonthText)
+    /// <summary>
+    /// 社員マスタCSVのパスを設定から解決します。
+    /// </summary>
+    /// <param name="configPath">config.yamlのパスです。</param>
+    /// <returns>社員マスタCSVの絶対パスです。</returns>
+    internal string ResolveMemberFilePath(string configPath)
+    {
+        var rawPath = _configFileService.ReadScalar(configPath, "paths", "member_file");
+        if (string.IsNullOrWhiteSpace(rawPath))
+        {
+            throw new InvalidDataException("paths.member_fileが設定されていません。");
+        }
+
+        var targetMonthText = _configFileService.ReadScalar(configPath, "system", "target_month");
+        var targetMonth = ResolveTargetMonth(targetMonthText);
+
+        return Path.GetFullPath(rawPath
+            .Replace("{YYYY}", targetMonth.ToString("yyyy"), StringComparison.Ordinal)
+            .Replace("{YY}", targetMonth.ToString("yy"), StringComparison.Ordinal)
+            .Replace("{MM}", targetMonth.ToString("MM"), StringComparison.Ordinal)
+            .Replace("{M}", targetMonth.Month.ToString(), StringComparison.Ordinal)
+            .Replace("{target_month}", targetMonth.ToString("yyyy-MM"), StringComparison.Ordinal));
+    }
+
+    internal static DateTime ResolveTargetMonth(string? targetMonthText)
     {
         if (string.IsNullOrWhiteSpace(targetMonthText) ||
             string.Equals(targetMonthText, "auto", StringComparison.OrdinalIgnoreCase))
@@ -149,80 +145,6 @@ public sealed class CSharpWebAttendanceDownloadStep
             return new DateTime(targetMonth.Year, targetMonth.Month, 1);
         }
         throw new InvalidDataException("target_monthの形式が不正です。");
-    }
-
-    /// <summary>
-    /// Salesforce Analytics Reports APIのJSON応答から明細行を抽出し、
-    /// CP932形式のCSVへ保存します。
-    /// </summary>
-    /// <remarks>
-    /// 明細が0件の場合は例外とし、CSVを生成しません。
-    /// </remarks>
-    private static void ConvertReportJsonToCsv(string jsonResponse, string outputCsvPath)
-    {
-        using var doc = JsonDocument.Parse(jsonResponse);
-        var root = doc.RootElement;
-        var result = root.GetProperty("result");
-        var body = result.GetProperty("body");
-
-        var detailColumns = body.GetProperty("reportMetadata").GetProperty("detailColumns").EnumerateArray().Select(c => c.GetString()!).ToList();
-        var detailColumnInfo = body.GetProperty("reportExtendedMetadata").GetProperty("detailColumnInfo");
-
-        var headers = detailColumns.Select(col =>
-            detailColumnInfo.TryGetProperty(col, out var info) && info.TryGetProperty("label", out var label)
-                ? label.GetString() ?? col
-                : col
-        ).ToList();
-
-        var rowsData = new List<List<string>>();
-        var factMap = body.GetProperty("factMap");
-        foreach (var prop in factMap.EnumerateObject())
-        {
-            if (prop.Value.TryGetProperty("rows", out var rows))
-            {
-                foreach (var row in rows.EnumerateArray())
-                {
-                    var dataCells = row.GetProperty("dataCells").EnumerateArray();
-                    var rowValues = dataCells.Select(cell => cell.TryGetProperty("label", out var l) ? (l.GetString() ?? string.Empty) : string.Empty).ToList();
-                    rowsData.Add(rowValues);
-                }
-            }
-        }
-
-        if (rowsData.Count == 0)
-        {
-            throw new InvalidDataException("Salesforceレポートの明細が0件です。");
-        }
-
-        var dir = Path.GetDirectoryName(outputCsvPath);
-        if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
-
-        // cp932 (Shift-JIS) で書き出し
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        var sjis = Encoding.GetEncoding(932);
-        using var writer = new StreamWriter(outputCsvPath, false, sjis);
-
-        // ヘッダー書き込み
-        writer.WriteLine(string.Join(",", headers.Select(EscapeCsvField)));
-        // 明細行書き込み
-        foreach (var row in rowsData)
-        {
-            writer.WriteLine(string.Join(",", row.Select(EscapeCsvField)));
-        }
-    }
-
-    /// <summary>
-    /// CSV出力用にカンマやダブルクォート、改行を含むフィールドをエスケープ処理します。
-    /// </summary>
-    /// <param name="field">エスケープ対象の文字列。</param>
-    /// <returns>エスケープ後のCSVフィールド文字列。</returns>
-    private static string EscapeCsvField(string field)
-    {
-        if (field.Contains(',') || field.Contains('"') || field.Contains('\n') || field.Contains('\r'))
-        {
-            return "\"" + field.Replace("\"", "\"\"") + "\"";
-        }
-        return field;
     }
 
     private string ReadRequiredSetting(string configPath, string key)
@@ -240,23 +162,15 @@ public sealed class CSharpWebAttendanceDownloadStep
     /// <exception cref="InvalidDataException">
     /// timeout_secondsが10～600の整数でない場合に発生します。
     /// </exception>
-    private int ReadTimeoutSeconds(
-        string configPath)
+    private int ReadTimeoutSeconds(string configPath)
     {
-        var value =
-            ReadRequiredSetting(
-                configPath,
-                "timeout_seconds");
+        var value = ReadRequiredSetting(configPath, "timeout_seconds");
 
-        if (!int.TryParse(
-                value,
-                out var timeoutSeconds) ||
+        if (!int.TryParse(value, out var timeoutSeconds) ||
             timeoutSeconds < 10 ||
             timeoutSeconds > 600)
         {
-            throw new InvalidDataException(
-                "salesforce.timeout_secondsは" +
-                "10～600の整数を指定してください。");
+            throw new InvalidDataException("salesforce.timeout_secondsは10～600の整数を指定してください。");
         }
 
         return timeoutSeconds;
@@ -293,116 +207,66 @@ public sealed class CSharpWebAttendanceDownloadStep
     /// <exception cref="OperationCanceledException">
     /// 呼出し元から処理がキャンセルされた場合に発生します。
     /// </exception>
-    private static async Task<string> RunSalesforceCliAsync(
-        string sfPath,
-        IReadOnlyList<string> arguments,
-        int timeoutSeconds,
-        CancellationToken cancellationToken)
+    private static async Task<string> RunSalesforceCliAsync(string sfPath, IReadOnlyList<string> arguments, int timeoutSeconds, CancellationToken cancellationToken)
     {
         var startInfo =
             new ProcessStartInfo
             {
-                FileName =
-                    Environment.GetEnvironmentVariable(
-                        "ComSpec")
-                    ?? "cmd.exe",
-                UseShellExecute =
-                    false,
-                RedirectStandardOutput =
-                    true,
-                RedirectStandardError =
-                    true,
-                CreateNoWindow =
-                    true,
-                StandardOutputEncoding =
-                    Encoding.UTF8,
-                StandardErrorEncoding =
-                    Encoding.UTF8,
+                FileName = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.GetEncoding(932),
             };
 
-        startInfo.ArgumentList.Add(
-            "/d");
-        startInfo.ArgumentList.Add(
-            "/c");
+        startInfo.ArgumentList.Add("/d");
+        startInfo.ArgumentList.Add("/c");
 
         // 引用符を付けずにArgumentListへ渡します。
         // ProcessStartInfo側が必要な引用符を処理します。
-        startInfo.ArgumentList.Add(
-            sfPath);
+        startInfo.ArgumentList.Add(sfPath);
 
         foreach (var argument in arguments)
         {
-            startInfo.ArgumentList.Add(
-                argument);
+            startInfo.ArgumentList.Add(argument);
         }
 
-        using var process =
-            new Process
-            {
-                StartInfo =
-                    startInfo,
-            };
+        using var process = new Process { StartInfo = startInfo, };
 
         if (!process.Start())
         {
-            throw new InvalidOperationException(
-                "Salesforce CLIを起動できませんでした。");
+            throw new InvalidOperationException("Salesforce CLIを起動できませんでした。");
         }
 
-        var standardOutputTask =
-            process.StandardOutput
-                .ReadToEndAsync();
+        var standardOutputTask = process.StandardOutput.ReadToEndAsync();
+        var standardErrorTask = process.StandardError.ReadToEndAsync();
+        using var timeoutTokenSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
-        var standardErrorTask =
-            process.StandardError
-                .ReadToEndAsync();
-
-        using var timeoutTokenSource =
-            CancellationTokenSource
-                .CreateLinkedTokenSource(
-                    cancellationToken);
-
-        timeoutTokenSource.CancelAfter(
-            TimeSpan.FromSeconds(
-                timeoutSeconds));
+        timeoutTokenSource.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
 
         try
         {
-            await process.WaitForExitAsync(
-                timeoutTokenSource.Token);
+            await process.WaitForExitAsync(timeoutTokenSource.Token);
         }
-        catch (OperationCanceledException)
-            when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            TryKillProcess(
-                process);
+            TryKillProcess(process);
 
             // プロセス終了後に非同期読込みを完了させます。
-            await Task.WhenAll(
-                standardOutputTask,
-                standardErrorTask);
-
-            throw new TimeoutException(
-                "Salesforce CLIがタイムアウトしました。" +
-                $" 制限時間: {timeoutSeconds}秒");
+            await Task.WhenAll(standardOutputTask, standardErrorTask);
+            throw new TimeoutException($"Salesforce CLIがタイムアウトしました。 制限時間: {timeoutSeconds}秒");
         }
         catch (OperationCanceledException)
         {
-            TryKillProcess(
-                process);
-
-            await Task.WhenAll(
-                standardOutputTask,
-                standardErrorTask);
-
+            TryKillProcess(process);
+            await Task.WhenAll(standardOutputTask, standardErrorTask);
             throw;
         }
 
-        var standardOutput =
-            await standardOutputTask;
-
-        var standardError =
-            await standardErrorTask;
+        var standardOutput = await standardOutputTask;
+        var standardError = await standardErrorTask;
 
         if (process.ExitCode != 0)
         {
@@ -414,11 +278,9 @@ public sealed class CSharpWebAttendanceDownloadStep
                 standardError.Trim());
         }
 
-        if (string.IsNullOrWhiteSpace(
-                standardOutput))
+        if (string.IsNullOrWhiteSpace(standardOutput))
         {
-            throw new InvalidOperationException(
-                "Salesforce CLIから応答を取得できませんでした。");
+            throw new InvalidOperationException("Salesforce CLIから応答を取得できませんでした。");
         }
 
         return standardOutput;
@@ -428,15 +290,13 @@ public sealed class CSharpWebAttendanceDownloadStep
     /// 実行中のプロセスと子プロセスを可能な範囲で終了します。
     /// </summary>
     /// <param name="process">終了するプロセスです。</param>
-    private static void TryKillProcess(
-        Process process)
+    private static void TryKillProcess(Process process)
     {
         try
         {
             if (!process.HasExited)
             {
-                process.Kill(
-                    entireProcessTree: true);
+                process.Kill(entireProcessTree: true);
             }
         }
         catch (InvalidOperationException)

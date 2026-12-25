@@ -4,197 +4,119 @@ using WorkingTimeChecker.Core.Execution;
 using WorkingTimeChecker.Core.Logging;
 using WorkingTimeChecker.Core.Security;
 
-Console.OutputEncoding =
-    Encoding.UTF8;
-
+Console.OutputEncoding = Encoding.UTF8;
 CommandOptions options;
 
 try
 {
-    options =
-        ParseArguments(args);
-
-    RuntimePathOptions.Configure(
-        options.ConfigPath,
-        options.LogDirectory);
-
-    Directory.CreateDirectory(
-        RuntimePathOptions.LogDirectory);
+    options = ParseArguments(args);
+    RuntimePathOptions.Configure(options.ConfigPath, options.LogDirectory);
+    Directory.CreateDirectory(RuntimePathOptions.LogDirectory);
 }
 catch (Exception exception)
 {
-    Console.Error.WriteLine(
-        "[NG] " + exception.Message);
-
+    Console.Error.WriteLine($"[NG] {exception.Message}");
     ShowUsageToConsole();
 
     return 2;
 }
 
-using var logger =
-    new AppLogger(
-        RuntimePathOptions.LogDirectory);
-
-using var cancellationTokenSource =
-    new CancellationTokenSource();
+using var logger = new AppLogger(RuntimePathOptions.LogDirectory);
+using var cancellationTokenSource = new CancellationTokenSource();
 
 Console.CancelKeyPress +=
     (_, eventArgs) =>
     {
         eventArgs.Cancel = true;
-
-        logger.WriteLine(
-            "中断要求を受け付けました。");
-
+        logger.WriteLine("中断要求を受け付けました。");
         cancellationTokenSource.Cancel();
     };
 
 try
 {
-    logger.WriteLine(
-        "===== WorkingTimeChecker.Cli 起動 =====");
+    logger.WriteLine("===== WorkingTimeChecker.Cli 起動 =====");
+    logger.WriteLine($"ログファイル: {logger.LogFilePath}");
 
-    logger.WriteLine(
-        $"ログファイル: {logger.LogFilePath}");
-
-    logger.WriteLine(
-        "[OK] LogDirectory: " +
-        RuntimePathOptions.LogDirectory);
+    logger.WriteLine($"[OK] LogDirectory: {RuntimePathOptions.LogDirectory}");
 
     if (options.RuntimeCheck)
     {
-        return await RunRuntimeCheckAsync(
-            logger,
-            cancellationTokenSource.Token);
+        return await RunRuntimeCheckAsync(logger, cancellationTokenSource.Token);
     }
 
-    if (!File.Exists(
-            RuntimePathOptions.ConfigPath))
+    if (!File.Exists(RuntimePathOptions.ConfigPath))
     {
-        logger.WriteError(
-            "[NG] config.yamlが見つかりません。");
-
-        logger.WriteError(
-            RuntimePathOptions.ConfigPath);
+        logger.WriteError("[NG] config.yamlが見つかりません。");
+        logger.WriteError(RuntimePathOptions.ConfigPath);
 
         return 2;
     }
 
-    logger.WriteLine(
-        "[OK] ConfigPath: " +
-        RuntimePathOptions.ConfigPath);
+    logger.WriteLine($"[OK] ConfigPath: {RuntimePathOptions.ConfigPath}");
+    var credentialBootstrapper = new EnvironmentCredentialBootstrapper();
+    var loadedCredentialCount = credentialBootstrapper.Load(logger.WriteLine);
+    logger.WriteLine($"[OK] 認証情報をプロセス環境変数へ設定しました: {loadedCredentialCount}項目");
 
-    var credentialBootstrapper =
-        new EnvironmentCredentialBootstrapper();
-
-    var loadedCredentialCount =
-        credentialBootstrapper.Load(
-            logger.WriteLine);
-
-    logger.WriteLine(
-        "[OK] 認証情報をプロセス環境変数へ設定しました: " +
-        $"{loadedCredentialCount}項目");
-
-    var jobRunner =
-        new JobRunner();
-
+    var jobRunner = new JobRunner();
     int exitCode;
-
-    if (!string.IsNullOrWhiteSpace(
-            options.Only))
+    if (!string.IsNullOrWhiteSpace(options.Only))
     {
-        logger.WriteLine(
-            $"実行対象: {options.Only}");
-
+        logger.WriteLine($"実行対象: {options.Only}");
         if (options.Validate)
         {
-            logger.WriteLine(
-                "実行モード: 設定検証のみ");
+            logger.WriteLine("実行モード: 設定検証のみ");
         }
-
-        exitCode =
-            await jobRunner.RunOnlyAsync(
-                options.Only,
-                logger.WriteLine,
-                cancellationTokenSource.Token,
-                validateOnly: options.Validate);
+        exitCode = await jobRunner.RunOnlyAsync(options.Only, logger.WriteLine, cancellationTokenSource.Token, validateOnly: options.Validate);
     }
     else
     {
-        WriteExecutionRange(
-            options.From,
-            options.To,
-            logger);
-
-        exitCode =
-            await jobRunner.RunRangeAsync(
-                options.From,
-                options.To,
-                logger.WriteLine,
-                cancellationTokenSource.Token);
+        WriteExecutionRange(options.From, options.To, logger);
+        exitCode = await jobRunner.RunRangeAsync(options.From, options.To, logger.WriteLine, cancellationTokenSource.Token);
     }
 
     if (exitCode != 0)
     {
-        logger.WriteError(
-            "[NG] 処理に失敗しました。" +
-            $"終了コード: {exitCode}");
-
+        logger.WriteError($"[NG] 処理に失敗しました。終了コード: {exitCode}");
         return exitCode;
     }
 
-    logger.WriteLine(
-        "===== [OK] WorkingTimeChecker.Cli 正常終了 =====");
+    logger.WriteLine("===== [OK] WorkingTimeChecker.Cli 正常終了 =====");
 
     return 0;
 }
 catch (OperationCanceledException)
 {
-    logger.WriteError(
-        "[NG] 処理を中断しました。");
-
+    logger.WriteError("[NG] 処理を中断しました。");
     return 20;
 }
 catch (InvalidOperationException exception)
 {
-    logger.WriteError(
-        $"[NG] {exception.Message}");
+    logger.WriteError($"[NG] {exception.Message}");
 
     return 3;
 }
 catch (Exception exception)
 {
-    logger.WriteError(
-        $"[NG] {exception.Message}");
-
+    logger.WriteError($"[NG] {exception.Message}");
     ShowUsage(logger);
 
     return 1;
 }
 
-static Task<int> RunRuntimeCheckAsync(
-    AppLogger logger,
-    CancellationToken cancellationToken)
+static Task<int> RunRuntimeCheckAsync(AppLogger logger, CancellationToken cancellationToken)
 {
-    cancellationToken
-        .ThrowIfCancellationRequested();
-
-    logger.WriteLine(
-        "実行モード: Runtime確認");
-
-    logger.WriteLine(
-        "[OK] C# Runtime確認完了");
+    cancellationToken.ThrowIfCancellationRequested();
+    logger.WriteLine("実行モード: Runtime確認");
+    logger.WriteLine("[OK] C# Runtime確認完了");
 
     return Task.FromResult(0);
 }
 
-static CommandOptions ParseArguments(
-    string[] commandLineArguments)
+static CommandOptions ParseArguments(string[] commandLineArguments)
 {
     if (commandLineArguments.Length == 0)
     {
-        throw new ArgumentException(
-            "実行範囲を指定してください。");
+        throw new ArgumentException("実行範囲を指定してください。");
     }
 
     string? only = null;
@@ -202,18 +124,13 @@ static CommandOptions ParseArguments(
     string? to = null;
     string? configPath = null;
     string? logDirectory = null;
-
     var runAll = false;
     var validate = false;
     var runtimeCheck = false;
 
-    for (var index = 0;
-         index < commandLineArguments.Length;
-         index++)
+    for (var index = 0; index < commandLineArguments.Length; index++)
     {
-        var argument =
-            commandLineArguments[index];
-
+        var argument = commandLineArguments[index];
         switch (argument.ToLowerInvariant())
         {
             case "--all":
@@ -229,99 +146,57 @@ static CommandOptions ParseArguments(
                 break;
 
             case "--only":
-                only =
-                    ReadOptionValue(
-                        commandLineArguments,
-                        ref index,
-                        "--only");
+                only = ReadOptionValue(commandLineArguments, ref index, "--only");
                 break;
 
             case "--from":
-                from =
-                    ReadOptionValue(
-                        commandLineArguments,
-                        ref index,
-                        "--from");
+                from = ReadOptionValue(commandLineArguments, ref index, "--from");
                 break;
 
             case "--to":
-                to =
-                    ReadOptionValue(
-                        commandLineArguments,
-                        ref index,
-                        "--to");
+                to = ReadOptionValue(commandLineArguments, ref index, "--to");
                 break;
 
             case "--config":
-                configPath =
-                    ReadOptionValue(
-                        commandLineArguments,
-                        ref index,
-                        "--config");
+                configPath = ReadOptionValue(commandLineArguments, ref index, "--config");
                 break;
 
             case "--log-directory":
-                logDirectory =
-                    ReadOptionValue(
-                        commandLineArguments,
-                        ref index,
-                        "--log-directory");
+                logDirectory = ReadOptionValue(commandLineArguments, ref index, "--log-directory");
                 break;
 
             default:
-                throw new ArgumentException(
-                    $"不明な引数です: {argument}");
+                throw new ArgumentException($"不明な引数です: {argument}");
         }
     }
 
-    var hasExecutionRange =
-        runAll ||
-        only is not null ||
-        from is not null ||
-        to is not null;
+    var hasExecutionRange = runAll || only is not null || from is not null || to is not null;
 
-    if (runtimeCheck &&
-        (hasExecutionRange ||
-         validate))
+    if (runtimeCheck && (hasExecutionRange || validate))
     {
-        throw new ArgumentException(
-            "--runtime-checkは実行範囲や" +
-            "--validateと同時に使えません。");
+        throw new ArgumentException("--runtime-checkは実行範囲や--validateと同時に使えません。");
     }
 
-    if (!runtimeCheck &&
-        !hasExecutionRange)
+    if (!runtimeCheck && !hasExecutionRange)
     {
-        throw new ArgumentException(
-            "実行範囲を指定してください。");
+        throw new ArgumentException("実行範囲を指定してください。");
     }
 
-    if (runAll &&
-        (only is not null ||
-         from is not null ||
-         to is not null))
+    if (runAll && (only is not null || from is not null || to is not null))
     {
-        throw new ArgumentException(
-            "--allは他の実行範囲指定と同時に使えません。");
+        throw new ArgumentException("--allは他の実行範囲指定と同時に使えません。");
     }
 
-    if (only is not null &&
-        (from is not null ||
-         to is not null))
+    if (only is not null && (from is not null || to is not null))
     {
-        throw new ArgumentException(
-            "--onlyは--fromまたは--toと同時に使えません。");
+        throw new ArgumentException("--onlyは--fromまたは--toと同時に使えません。");
     }
 
     if (validate &&
-        !string.Equals(
-            only,
-            "ExcelMacro",
-            StringComparison.OrdinalIgnoreCase))
+        !string.Equals(only, "ExcelMacro", StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(only, "WebAttendanceDownload", StringComparison.OrdinalIgnoreCase))
     {
-        throw new ArgumentException(
-            "--validateは--only ExcelMacroと" +
-            "組み合わせてください。");
+        throw new ArgumentException("--validateは--only ExcelMacroまたはWebAttendanceDownloadと組み合わせてください。");
     }
 
     return new CommandOptions(
@@ -334,83 +209,54 @@ static CommandOptions ParseArguments(
         LogDirectory: logDirectory);
 }
 
-static string ReadOptionValue(
-    string[] commandLineArguments,
-    ref int currentIndex,
-    string optionName)
+static string ReadOptionValue(string[] commandLineArguments, ref int currentIndex, string optionName)
 {
-    var valueIndex =
-        currentIndex + 1;
-
-    if (valueIndex >=
-        commandLineArguments.Length)
+    var valueIndex = currentIndex + 1;
+    if (valueIndex >= commandLineArguments.Length)
     {
-        throw new ArgumentException(
-            $"{optionName}の後に値を指定してください。");
+        throw new ArgumentException($"{optionName}の後に値を指定してください。");
     }
 
-    var value =
-        commandLineArguments[valueIndex];
-
-    if (value.StartsWith(
-            "--",
-            StringComparison.Ordinal))
+    var value = commandLineArguments[valueIndex];
+    if (value.StartsWith("--", StringComparison.Ordinal))
     {
-        throw new ArgumentException(
-            $"{optionName}の後に値を指定してください。");
+        throw new ArgumentException($"{optionName}の後に値を指定してください。");
     }
 
-    currentIndex =
-        valueIndex;
+    currentIndex = valueIndex;
 
     return value;
 }
 
-static void WriteExecutionRange(
-    string? from,
-    string? to,
-    AppLogger logger)
+static void WriteExecutionRange(string? from, string? to, AppLogger logger)
 {
-    if (from is null &&
-        to is null)
+    if (from is null && to is null)
     {
-        logger.WriteLine(
-            "実行対象: すべてのステップ");
-
+        logger.WriteLine("実行対象: すべてのステップ");
         return;
     }
 
-    if (from is not null &&
-        to is not null)
+    if (from is not null && to is not null)
     {
-        logger.WriteLine(
-            $"実行範囲: {from} → {to}");
-
+        logger.WriteLine($"実行範囲: {from} → {to}");
         return;
     }
 
     if (from is not null)
     {
-        logger.WriteLine(
-            $"実行範囲: {from}以降");
-
+        logger.WriteLine($"実行範囲: {from}以降");
         return;
     }
 
-    logger.WriteLine(
-        $"実行範囲: 最初から{to}まで");
+    logger.WriteLine($"実行範囲: 最初から{to}まで");
 }
 
-static void ShowUsage(
-    AppLogger logger)
+static void ShowUsage(AppLogger logger)
 {
     logger.WriteError("");
+    logger.WriteError("使用方法:");
 
-    logger.WriteError(
-        "使用方法:");
-
-    foreach (var line in
-             GetUsageLines())
+    foreach (var line in GetUsageLines())
     {
         logger.WriteError(line);
     }
@@ -419,12 +265,9 @@ static void ShowUsage(
 static void ShowUsageToConsole()
 {
     Console.Error.WriteLine("");
+    Console.Error.WriteLine("使用方法:");
 
-    Console.Error.WriteLine(
-        "使用方法:");
-
-    foreach (var line in
-             GetUsageLines())
+    foreach (var line in GetUsageLines())
     {
         Console.Error.WriteLine(line);
     }
@@ -439,6 +282,8 @@ static IReadOnlyList<string> GetUsageLines()
             "  WorkingTimeChecker.Cli.exe --only ステップ名",
             "  WorkingTimeChecker.Cli.exe " +
             "--only ExcelMacro --validate",
+            "  WorkingTimeChecker.Cli.exe " +
+            "--only WebAttendanceDownload --validate",
             "  WorkingTimeChecker.Cli.exe --from ステップ名",
             "  WorkingTimeChecker.Cli.exe --to ステップ名",
             "  WorkingTimeChecker.Cli.exe " +
@@ -452,11 +297,9 @@ static IReadOnlyList<string> GetUsageLines()
             "指定可能なステップ:",
         };
 
-    foreach (var stepName in
-             JobRunner.GetStepNames())
+    foreach (var stepName in JobRunner.GetStepNames())
     {
-        lines.Add(
-            $"  {stepName}");
+        lines.Add($"  {stepName}");
     }
 
     return lines;

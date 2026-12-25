@@ -20,8 +20,7 @@ public sealed class ConfigFileService
     /// <exception cref="FileNotFoundException">
     /// 設定ファイルが存在しない場合に発生します。
     /// </exception>
-    public IReadOnlyList<string> ReadAllLines(
-        string configFilePath)
+    public IReadOnlyList<string> ReadAllLines(string configFilePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(configFilePath);
         if (!File.Exists(configFilePath))
@@ -44,10 +43,7 @@ public sealed class ConfigFileService
     /// <exception cref="FileNotFoundException">
     /// 設定ファイルが存在しない場合に発生します。
     /// </exception>
-    public string? ReadScalar(
-        string configFilePath,
-        string sectionName,
-        string keyName)
+    public string? ReadScalar(string configFilePath, string sectionName, string keyName)
     {
         var lines = ReadAllLines(configFilePath);
         return FindYamlValue(lines, sectionName, keyName);
@@ -67,11 +63,7 @@ public sealed class ConfigFileService
     /// <exception cref="FileNotFoundException">
     /// 設定ファイルが存在しない場合に発生します。
     /// </exception>
-    public string? ReadScalar(
-        string configFilePath,
-        string sectionName,
-        string subSectionName,
-        string keyName)
+    public string? ReadScalar(string configFilePath, string sectionName, string subSectionName, string keyName)
     {
         var lines = ReadAllLines(configFilePath);
         return FindNestedYamlValue(lines, sectionName, subSectionName, keyName);
@@ -92,9 +84,7 @@ public sealed class ConfigFileService
     /// <exception cref="InvalidOperationException">
     /// 保存先フォルダーを取得できない場合に発生します。
     /// </exception>
-    public void WriteAllText(
-        string configFilePath,
-        string content)
+    public void WriteAllText(string configFilePath, string content)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(configFilePath);
         ArgumentNullException.ThrowIfNull(content);
@@ -109,10 +99,7 @@ public sealed class ConfigFileService
         var temporaryFilePath = configFilePath + ".tmp";
         try
         {
-            File.WriteAllText(
-                temporaryFilePath,
-                content,
-                new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.WriteAllText(temporaryFilePath, content, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             File.Move(temporaryFilePath, configFilePath, overwrite: true);
         }
         finally
@@ -124,10 +111,7 @@ public sealed class ConfigFileService
         }
     }
 
-    private static string? FindYamlValue(
-        IReadOnlyList<string> lines,
-        string sectionName,
-        string keyName)
+    private static string? FindYamlValue(IReadOnlyList<string> lines, string sectionName, string keyName)
     {
         var inTargetSection = false;
         var sectionIndent = -1;
@@ -159,11 +143,7 @@ public sealed class ConfigFileService
         return null;
     }
 
-    private static string? FindNestedYamlValue(
-        IReadOnlyList<string> lines,
-        string sectionName,
-        string subSectionName,
-        string keyName)
+    private static string? FindNestedYamlValue(IReadOnlyList<string> lines, string sectionName, string subSectionName, string keyName)
     {
         var inTargetSection = false;
         var sectionIndent = -1;

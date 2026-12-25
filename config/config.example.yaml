@@ -31,8 +31,6 @@ salesforce:
   target_org: 'attendance-org'
   # ログインURL
   instance_url: 'https://your-domain.my.salesforce.com'
-  # ダウンロード対象のレポートID (15桁または18桁)
-  report_id: "00Oxxxxxxxxxxxxxxx"
   # CLI実行タイムアウト（秒）
   timeout_seconds: 120
 
@@ -61,11 +59,3 @@ paths:
 rocketchat:
   url: https://rc.example.net
   room: your-room-name   # 通知先ルーム名
-
-# ======================
-# Excel
-# ======================
-excel:
-  macros:
-    - "工数管理表読み込み"
-    # - "工数表_読み込み.工数管理表読み込み"  # 必要に応じて追加

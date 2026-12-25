@@ -49,10 +49,7 @@ public sealed class CSharpCopyConfluenceStep
     /// <exception cref="InvalidOperationException">
     /// Confluenceの認証情報が環境変数に設定されていない場合に発生します。
     /// </exception>
-    public async Task<int> RunAsync(
-        string configPath,
-        Action<string> writeLog,
-        CancellationToken cancellationToken)
+    public async Task<int> RunAsync(string configPath, Action<string> writeLog, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
         ArgumentNullException.ThrowIfNull(writeLog);

@@ -1,0 +1,31 @@
+# Salesforce APIバージョン
+api_version: 'auto'
+
+attendance:
+  query: >-
+    SELECT
+      Id,
+      EmployeeNumber,
+      EmployeeName,
+      WorkDate,
+      WorkName,
+      WorkingMinutes,
+      Note,
+      WorkStartDate,
+      WorkEndDate
+    FROM AttendanceObject
+    WHERE EmployeeNumber IN ({EMPLOYEE_IDS})
+    AND WorkDate >= {MONTH_START}
+    AND WorkDate < {NEXT_MONTH_START}
+    ORDER BY WorkDate, Id
+
+  field_mapping:
+    id: Id
+    employee_number: EmployeeNumber
+    employee_name: EmployeeName
+    work_date: WorkDate
+    work_name: WorkName
+    working_minutes: WorkingMinutes
+    note: Note
+    work_start_date: WorkStartDate
+    work_end_date: WorkEndDate

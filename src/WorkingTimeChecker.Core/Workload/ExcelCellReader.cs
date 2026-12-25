@@ -19,39 +19,25 @@ internal static class ExcelCellReader
     /// <param name="sheetName">シート名</param>
     /// <returns>ワークシートパート</returns>
     /// <exception cref="InvalidOperationException">シートが見つからない場合</exception>
-    public static WorksheetPart GetWorksheetPart(
-        WorkbookPart workbookPart,
-        string sheetName)
+    public static WorksheetPart GetWorksheetPart(WorkbookPart workbookPart, string sheetName)
     {
         var sheet = workbookPart
             .Workbook?
             .Sheets?
             .Elements<Sheet>()
-            .FirstOrDefault(
-                item => string.Equals(
-                    item.Name?.Value,
-                    sheetName,
-                    StringComparison.Ordinal
-                )
-            );
+            .FirstOrDefault(item => string.Equals(item.Name?.Value, sheetName, StringComparison.Ordinal));
 
         if (sheet is null)
         {
-            throw new InvalidOperationException(
-                $"シートが見つかりません: {sheetName}"
-            );
+            throw new InvalidOperationException($"シートが見つかりません: {sheetName}");
         }
 
         if (sheet.Id?.Value is null)
         {
-            throw new InvalidOperationException(
-                $"シートIDがありません: {sheetName}"
-            );
+            throw new InvalidOperationException($"シートIDがありません: {sheetName}");
         }
 
-        return (WorksheetPart)workbookPart.GetPartById(
-            sheet.Id.Value
-        );
+        return (WorksheetPart)workbookPart.GetPartById(sheet.Id.Value);
     }
 
     /// <summary>
@@ -61,20 +47,12 @@ internal static class ExcelCellReader
     /// <param name="worksheetPart">ワークシートパート</param>
     /// <param name="cellReference">セル参照</param>
     /// <returns>セル、またはnull</returns>
-    public static Cell? GetCell(
-        WorksheetPart worksheetPart,
-        string cellReference)
+    public static Cell? GetCell(WorksheetPart worksheetPart, string cellReference)
     {
         return worksheetPart
             .Worksheet?
             .Descendants<Cell>()
-            .FirstOrDefault(
-                cell => string.Equals(
-                    cell.CellReference?.Value,
-                    cellReference,
-                    StringComparison.OrdinalIgnoreCase
-                )
-            );
+            .FirstOrDefault(cell => string.Equals(cell.CellReference?.Value, cellReference, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -84,21 +62,10 @@ internal static class ExcelCellReader
     /// <param name="rowIndex">行番号</param>
     /// <param name="columnIndex">列番号</param>
     /// <returns>セル、またはnull</returns>
-    public static Cell? GetCell(
-        WorksheetPart worksheetPart,
-        uint rowIndex,
-        int columnIndex)
+    public static Cell? GetCell(WorksheetPart worksheetPart, uint rowIndex, int columnIndex)
     {
-        var cellReference =
-            GetColumnName(columnIndex) +
-            rowIndex.ToString(
-                CultureInfo.InvariantCulture
-            );
-
-        return GetCell(
-            worksheetPart,
-            cellReference
-        );
+        var cellReference = GetColumnName(columnIndex) + rowIndex.ToString(CultureInfo.InvariantCulture);
+        return GetCell(worksheetPart, cellReference);
     }
 
     /// <summary>
@@ -111,41 +78,28 @@ internal static class ExcelCellReader
     /// <param name="workbookPart">ワークブックパート</param>
     /// <param name="cell">セル</param>
     /// <returns>セルの表示文字列</returns>
-    public static string GetCellText(
-        WorkbookPart workbookPart,
-        Cell? cell)
+    public static string GetCellText(WorkbookPart workbookPart, Cell? cell)
     {
         if (cell is null)
         {
             return string.Empty;
         }
 
-        var rawValue =
-            cell.CellValue?.InnerText
-            ?? cell.InnerText
-            ?? string.Empty;
+        var rawValue = cell.CellValue?.InnerText ?? cell.InnerText ?? string.Empty;
 
-        if (cell.DataType?.Value ==
-            CellValues.SharedString)
+        if (cell.DataType?.Value == CellValues.SharedString)
         {
-            if (!int.TryParse(
-                    rawValue,
-                    NumberStyles.Integer,
-                    CultureInfo.InvariantCulture,
-                    out var sharedStringIndex))
+            if (!int.TryParse(rawValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var sharedStringIndex))
             {
                 return rawValue;
             }
 
-            var sharedStringPart =
-                workbookPart.SharedStringTablePart;
+            var sharedStringPart = workbookPart.SharedStringTablePart;
 
             var sharedString = sharedStringPart?
                 .SharedStringTable?
                 .Elements<SharedStringItem>()
-                .ElementAtOrDefault(
-                    sharedStringIndex
-                );
+                .ElementAtOrDefault(sharedStringIndex);
 
             if (sharedString is null)
             {
@@ -163,26 +117,18 @@ internal static class ExcelCellReader
             return string.Concat(
                 sharedString
                     .Elements<Run>()
-                    .Select(
-                        run => run.Text?.Text
-                            ?? string.Empty
-                    )
+                    .Select(run => run.Text?.Text ?? string.Empty)
             );
         }
 
-        if (cell.DataType?.Value ==
-            CellValues.InlineString)
+        if (cell.DataType?.Value == CellValues.InlineString)
         {
-            return cell.InlineString?.InnerText
-                ?? string.Empty;
+            return cell.InlineString?.InnerText ?? string.Empty;
         }
 
-        if (cell.DataType?.Value ==
-            CellValues.Boolean)
+        if (cell.DataType?.Value == CellValues.Boolean)
         {
-            return rawValue == "1"
-                ? "TRUE"
-                : "FALSE";
+            return rawValue == "1" ? "TRUE" : "FALSE";
         }
 
         return rawValue;
@@ -195,34 +141,21 @@ internal static class ExcelCellReader
     /// <param name="cell">読み取るセルです。</param>
     /// <param name="defaultValue">空セルの場合に返す既定値です。</param>
     /// <returns>セルの数値、または既定値です。</returns>
-    public static double GetCellDouble(
-        WorkbookPart workbookPart,
-        Cell? cell,
-        double defaultValue = 0)
+    public static double GetCellDouble(WorkbookPart workbookPart, Cell? cell, double defaultValue = 0)
     {
-        var text = GetCellText(
-            workbookPart,
-            cell
-        );
+        var text = GetCellText(workbookPart, cell);
 
         if (string.IsNullOrWhiteSpace(text))
         {
             return defaultValue;
         }
 
-        if (double.TryParse(
-                text,
-                NumberStyles.Any,
-                CultureInfo.InvariantCulture,
-                out var value))
+        if (double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var value))
         {
             return value;
         }
 
-        throw new InvalidDataException(
-            $"セルの値を数値へ変換できません: " +
-            $"{cell?.CellReference?.Value} = {text}"
-        );
+        throw new InvalidDataException($"セルの値を数値へ変換できません: {cell?.CellReference?.Value} = {text}");
     }
 
     /// <summary>
@@ -230,15 +163,11 @@ internal static class ExcelCellReader
     /// </summary>
     /// <param name="columnIndex">1始まりの列番号です。</param>
     /// <returns>A、Z、AAなどの列名です。</returns>
-    public static string GetColumnName(
-        int columnIndex)
+    public static string GetColumnName(int columnIndex)
     {
         if (columnIndex <= 0)
         {
-            throw new ArgumentOutOfRangeException(
-                nameof(columnIndex),
-                "列番号は1以上で指定してください。"
-            );
+            throw new ArgumentOutOfRangeException(nameof(columnIndex), "列番号は1以上で指定してください。");
         }
 
         var dividend = columnIndex;
@@ -246,15 +175,9 @@ internal static class ExcelCellReader
 
         while (dividend > 0)
         {
-            var remainder =
-                (dividend - 1) % 26;
-
-            columnName =
-                Convert.ToChar('A' + remainder) +
-                columnName;
-
-            dividend =
-                (dividend - remainder - 1) / 26;
+            var remainder = (dividend - 1) % 26;
+            columnName = Convert.ToChar('A' + remainder) + columnName;
+            dividend = (dividend - remainder - 1) / 26;
         }
 
         return columnName;
@@ -266,64 +189,34 @@ internal static class ExcelCellReader
     /// <param name="workbookPart">対象ワークブックパートです。</param>
     /// <param name="definedName">解決する名前付き範囲名です。</param>
     /// <returns>参照先シート名と先頭セル参照です。</returns>
-    public static DefinedNameReference
-        ResolveDefinedName(
-            WorkbookPart workbookPart,
-            string definedName)
+    public static DefinedNameReference ResolveDefinedName(WorkbookPart workbookPart, string definedName)
     {
         var item = workbookPart
             .Workbook?
             .DefinedNames?
             .Elements<DefinedName>()
-            .FirstOrDefault(
-                name => string.Equals(
-                    name.Name?.Value,
-                    definedName,
-                    StringComparison.Ordinal
-                )
-            );
+            .FirstOrDefault(name => string.Equals(name.Name?.Value, definedName, StringComparison.Ordinal));
 
-        if (item is null ||
-            string.IsNullOrWhiteSpace(item.Text))
+        if (item is null || string.IsNullOrWhiteSpace(item.Text))
         {
-            throw new InvalidOperationException(
-                $"名前付き範囲が見つかりません: " +
-                definedName
-            );
+            throw new InvalidOperationException($"名前付き範囲が見つかりません: {definedName}");
         }
 
-        var reference = item.Text
-            .Replace("$", string.Empty)
-            .Trim();
+        var reference = item.Text.Replace("$", string.Empty).Trim();
+        var separatorIndex = reference.LastIndexOf('!');
 
-        var separatorIndex =
-            reference.LastIndexOf('!');
-
-        if (separatorIndex <= 0 ||
-            separatorIndex >= reference.Length - 1)
+        if (separatorIndex <= 0 || separatorIndex >= reference.Length - 1)
         {
-            throw new InvalidOperationException(
-                $"名前付き範囲の形式が不正です: " +
-                $"{definedName} = {item.Text}"
-            );
+            throw new InvalidOperationException($"名前付き範囲の形式が不正です: {definedName} = {item.Text}");
         }
 
-        var sheetName = reference[
-            ..separatorIndex
-        ].Trim('\'');
-
-        var cellReference = reference[
-            (separatorIndex + 1)..
-        ];
-
-        var rangeSeparatorIndex =
-            cellReference.IndexOf(':');
+        var sheetName = reference[..separatorIndex].Trim('\'');
+        var cellReference = reference[(separatorIndex + 1)..];
+        var rangeSeparatorIndex = cellReference.IndexOf(':');
 
         if (rangeSeparatorIndex >= 0)
         {
-            cellReference = cellReference[
-                ..rangeSeparatorIndex
-            ];
+            cellReference = cellReference[..rangeSeparatorIndex];
         }
 
         return new DefinedNameReference(
